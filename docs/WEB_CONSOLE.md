@@ -153,6 +153,75 @@ every cell is a complete multi-agent run.
   recent posts, so past cells have no social feed (news comes from Google News
   search, which covers past windows). It is not a portfolio simulation.
 
+## Screener
+
+A full analysis takes minutes and a few hundred thousand tokens per ticker, so
+it should go to the names whose numbers already line up. The **Screener** ranks
+a whole market first, from prices and fundamentals alone. No model is called, so
+a screen is free, takes seconds and gives the same answer every time.
+
+1. **Universe.** US large caps, US mid caps, ASX 200, ASX small and mid caps
+   (each asked of Yahoo's screener as it stands today), US ETFs, ASX ETFs, the
+   50 largest crypto assets, or **My list** (type tickers, or add your holdings
+   or watchlist). A list of your own is ranked against its market's large caps,
+   so five tickers still get meaningful percentiles.
+2. **Horizon.**
+   - *Swing trade* (weeks to months): relative strength 35% (3, 6, 9 and
+     12-month returns, the last quarter counted twice), trend quality 25% (price
+     above rising 50/150/200-day averages, near the 52-week high), weekly setup
+     25% (the same buy zone, target and invalidation the chart draws, the reward
+     against the risk, volatility tightening) and accumulation 15% (volume on up
+     days against down days).
+   - *Long-term investment* (a year or more): quality 30% (returns on equity
+     and assets, margins, low debt), growth 20%, value 20% (earnings, free cash
+     flow and EBITDA yields), momentum 20% (12-month return skipping the last
+     month, with the 200-day trend filter) and stability 10%. Funds and crypto
+     report no company figures, so theirs is momentum, trend and stability.
+3. **Shortlist.** How many candidates to show. Leave **As of** blank to screen
+   the latest close.
+
+Every score is a percentile inside the universe screened: 80 means better than
+80% of it on that factor, not an absolute grade. A factor a company does not
+report is left out of its average, not counted as zero.
+
+**The result** opens with the **market regime**: whether the benchmark is above
+its 200-day average and how much of the universe is in an uptrend. The same
+setup fails more often in a risk-off market, so read the shortlist with it. Each
+row shows the score with its parts as bars, the returns, the weekly setup with
+its buy zone, target and stop, and flags: earnings within two weeks, extended
+above the 50-day average, below the 200-day, volatile, heavily shorted. Click a
+row for everything behind the score. **Analyze** opens the analysis form with
+the ticker filled in; **Watch** adds it to your watchlist. A candidate you have
+already analysed shows that run's rating.
+
+Left out of a screen, and counted in its note: instruments with under 130
+sessions of history, those that trade too little to enter or leave cleanly, and
+(for a swing screen) prices held in place, which are usually a stock under a
+cash takeover offer.
+
+**Deep research on the shortlist** is the optional second step, with the screen
+or afterwards. For each of the top candidates it gathers the numbers, the weekly
+setup, fundamentals and consensus, the next earnings date, what a fund holds or
+how a coin is positioned, and the last two weeks of news. The deep model reads
+all of it in **one call** and returns a triage: *Research now*, *Watchlist* or
+*Pass* for each, with a conviction, a thesis, catalysts, risks and a plan that
+names the buy zone or trigger and the level that ends the idea. This is where a
+strong chart with an officer leaving, a guidance cut or an offering last week
+gets caught. It costs about one analyst turn, against the dozen or more calls a
+full analysis makes per ticker.
+
+**Checking the method.** Set **As of** to a past date and the screen runs on the
+prices known then, then shows what its picks did over the next 21 and 63
+sessions against the universe's median. It is a check of the method, not a
+signal, and it flatters the method a little: the universe is today's listings,
+so anything delisted since is missing. One date is one sample; try several
+across different markets. Fundamentals have no history here, so a past-dated
+long-term screen ranks on its price factors alone.
+
+From a terminal: `tradingagents screen asx_200 --horizon swing --top 20`, with
+`--as-of 2026-07-31` for a past date, `--tickers NVDA,NXT.AX` with the `custom`
+universe, and `--research` for the triage.
+
 ## Where the data comes from
 
 Prices and indicators come from Yahoo Finance, statements from SEC EDGAR as
@@ -162,7 +231,55 @@ dated weeks back reads the headlines published in its own week (an earnings
 beat, a guidance cut, analyst actions); Yahoo's news feed is the fallback when
 Google does not answer. Headlines are kept to the analysis window by their
 publication date, and a past window is cached, so re-running the same date reads
-the same news.
+the same news. Under the headlines, **what the articles say**: the summaries of
+the articles published in the window that name the company, from Yahoo's feed
+(and Finnhub with a key). A site's quote page ("... Stock Price, News, Quote &
+History") is not counted as news.
+
+**Matched to the instrument.** The fundamentals analyst's tools assumed a
+company, so an ETF or a coin came back empty. It now reads:
+
+- for a **US company**, the **SEC filings** of the last 120 days: each 8-K with
+  the event it reports (results, an officer leaving, a material agreement, an
+  impairment, a restatement), share registrations and offerings, large-holder
+  disclosures and the count of insider filings, each dated by its filing. When
+  results were released in the last weeks it quotes the **earnings release**,
+  which carries the quarter two weeks or more before the statements do;
+- for an **ETF** (US or ASX), the **fund profile**: issuer, size, expense ratio,
+  yield, price against net asset value, returns, the asset mix, the top holdings
+  and how concentrated they are, sector weights and the portfolio's valuation;
+- for a **crypto asset**, the **crypto profile**: market cap and rank, supply
+  issued against the maximum, the distance from the all-time high, the whole
+  market's size and Bitcoin's share, the perpetual swap's funding rate and open
+  interest, and the Fear & Greed index (served as of the analysis date).
+
+**Social sources.** Reddit refuses anonymous search and StockTwits lists no ASX
+security, so most analyses had no social read at all. The sentiment analyst now
+reads **StockTwits** where it lists the symbol (US and crypto), **Bluesky**
+posts for the same window (any market, and the one social source that serves a
+past date), **Reddit posts** when Reddit's public feed answers (it refuses most
+networks; the Australian subreddits for an ASX listing), and **Reddit mention
+counts** from ApeWisdom (how often the ticker was mentioned in the last 24 hours
+and a day earlier). There is no Reddit key to add: Reddit stopped accepting Data
+API applications in 2026 and now registers apps only on its Developer Platform,
+whose apps run inside Reddit rather than reading it from outside. A source that cannot serve an instrument says so by name, and it
+is never read as "nobody is talking about it".
+
+**Optional keys** (Settings → Data sources; all free for personal use):
+
+| Key | What it adds |
+| --- | --- |
+| Finnhub | A summary for each news article; insider trades by filing date, so past-dated runs get them |
+| FRED | Macro series for the news analyst |
+| SEC EDGAR contact | Identifies your requests to the SEC by your own name and email |
+
+**Check data sources.** Settings → Data sources → *Check a ticker* (also under
+the ticker on the analysis form, and `tradingagents sources NXT.AX` in a
+terminal) asks every source for one instrument, as an analysis would, and shows
+what each returned: working, no data, unavailable, needs a key, or not
+applicable to that kind of instrument. Use it when a report looks thin, or
+before a long run. The run page's **Data coverage** card says the same for the
+run itself, social sources included.
 
 The fundamentals analyst also reads **analyst coverage** from Yahoo Finance, the
 data research sites show on a stock's forecast and statistics pages: rating
@@ -190,9 +307,27 @@ automated access, and Alpha Picks is subscription content.
 Some data exists only as of today and is withheld from a past date rather than
 leaked into it: Yahoo's company profile and valuation, the analyst consensus,
 estimates, short interest and ownership, insider trades without a filing date,
-and prediction-market odds. Dated records are served as of the analysis date:
-rating changes made by then, and quarters reported before that day's close. StockTwits and Reddit serve only recent
-posts, so the sentiment analyst has no social feed for a past date and says so.
+fund and crypto profiles, and prediction-market odds. Dated records are served
+as of the analysis date: rating changes made by then, quarters reported before
+that day's close, SEC filings by their filing date. StockTwits and Reddit serve
+only recent posts; Bluesky serves the analysis window whatever its date.
+
+**The live window.** "Past" used to mean any date before today, so an analysis
+dated one day back was treated as a backtest and decided without its company
+profile, non-US statements, insider trades, consensus and prediction markets.
+That is what analysing Friday's US close on a Monday in Sydney looks like. An
+analysis launched by hand may now be dated up to **four days back** and still
+read today's snapshots; the agents are told which figures are today's. Prices,
+news and dated records are still served only up to the analysis date. A
+backtest cell never gets the window: it stays strictly point-in-time. Change the
+window with `TRADING_CONSOLE_LIVE_DATA_GRACE_DAYS` (0 turns it off); for the CLI
+set `TRADINGAGENTS_LIVE_DATA_GRACE_DAYS`, which defaults to 0.
+
+**Time zone in Docker.** A container's clock is UTC. Until late morning in
+Australia, UTC is still on the previous day, so today's date reads as "in the
+future" and is refused. Set `TZ=Australia/Sydney` (or your own zone) in `.env`
+and restart the containers; a console started with `make web-dev` uses the
+machine's zone already.
 
 **Scoring past decisions.** Every analysis also scores the console's earlier
 decisions, of any ticker, whose five-session holding window has traded since:
@@ -204,6 +339,54 @@ decision of 2026-10-23 could not be scored yet (prices unavailable: ...); it
 stays pending for the next run". The rest of that pass's due decisions are not
 asked for. Nothing is lost: the next analysis scores them, and the current one
 goes on with the lessons already in the log.
+
+## Strategy, signal and track record
+
+**Strategy & horizon** (New analysis step 04, also on backtests). Choose
+*Swing* (held 2–8 weeks), *Position* (1–6 months), *Long-term* (a year or
+more) or let the desk choose. The choice joins the instrument context every
+agent reads, so the analysts weigh the right timeframe and the plan's targets
+and stop fit it. *I can sell short* is off by default: the agents are told you
+trade long only, so a bearish call on a name you don't hold reads "do not
+buy" rather than "reduce". The last choice is remembered in this browser.
+"Analyze" on a screen's candidate carries the screen's horizon over.
+
+**Your book, as the decision agents see it.** Besides units, average price and
+cash, a run now states the position's value at the analysis-date close, its
+profit or loss against the average price, its share of the book (at cost, when
+the book is in one currency), the actions open to you (add, hold, trim, sell;
+or buy, wait, stay out) and your strategy. The run page's *Your book* card shows
+the block exactly as the agents read it.
+
+**Overall signal.** Each run shows a gauge from Strong sell to Strong buy
+(the five zones match the five ratings: Sell, Underweight, Hold, Overweight,
+Buy). The needle is a weighted read of the desk's views: the portfolio
+manager's rating 40%, the research manager 20%, sentiment and timing (Action
+Now) 15% each, the trader 10%. Beside it, each view's own reading, how many
+views agree (conviction), and **Your move**: the rating turned into one action
+for the book the run was decided against, e.g. "Trim about 9 of your 60 units"
+or "Avoid: don't open a position". The history table shows a small gauge and
+the move per run. Everything is read from the reports when shown; nothing is
+stored, so older runs get a gauge too.
+
+In the **Screener**, each candidate gets a gauge from its screen score, weekly
+setup, trend checks and the market's regime, plus the model's triage when the
+shortlist was researched. Until it was, a candidate stops short of the strong
+ends: numbers alone cannot see a guidance cut or an offering. Names you hold
+carry a *Held* chip, and the triage is told your holdings (an add, not a new
+entry; a diversifier, not more of the same bet).
+
+**Track record** (Overview). Every completed run against what its price did
+5, 20 and 60 sessions later, against its index (SPY, ^AXJO, Bitcoin for coins).
+A bullish call is right when the stock beat its index, a bearish one when it
+lagged; Hold claims no direction. The card shows the hit rate and average
+alpha per horizon, the rating mix, same-day re-runs that disagreed, and how
+often a high-conviction call was right. Backtest cells can be included. Prices
+are fetched when the page opens and kept for half an hour.
+
+A backtest launched with a strategy scores its cells over that strategy's
+horizon (20, 60 or 250 sessions) instead of upstream's five; the live memory
+log keeps five, since it holds runs of every strategy.
 
 ## Reading a report
 

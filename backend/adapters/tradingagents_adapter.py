@@ -21,16 +21,27 @@ import pandas as pd
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import LLMResult
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
-from backend.app.settings import LLM_MAX_RETRIES, LLM_REQUEST_TIMEOUT_SECONDS, RESULTS_DIR
+from backend.app.settings import (
+    LIVE_DATA_GRACE_DAYS,
+    LLM_MAX_RETRIES,
+    LLM_REQUEST_TIMEOUT_SECONDS,
+    RESULTS_DIR,
+)
 from tradingagents import __version__ as CORE_VERSION
 from tradingagents.agents.rating import run_rating
+from tradingagents.agents.signaldesk_strategy import STRATEGIES, render_strategy, strategy_sessions
 from tradingagents.backtest import iter_grid, summarize as summarize_backtest
-from tradingagents.dataflows import price_structure
+from tradingagents.dataflows import (
+    coverage as data_coverage,
+    health as data_health,
+    price_structure,
+)
+from tradingagents.dataflows.config import run_config
 from tradingagents.dataflows.symbols import normalize_symbol
 from tradingagents.dataflows.vendors.yahoo.ohlcv import load_ohlcv
-from tradingagents.default_config import DEFAULT_CONFIG
+from tradingagents.default_config import DEFAULT_CONFIG, news_vendor_chain
 from tradingagents.graph import trading_graph as _trading_graph
 from tradingagents.graph.trading_graph import TradingAgentsGraph
 from tradingagents.llm_clients import (
@@ -44,6 +55,15 @@ from tradingagents.memory import TradingMemoryLog
 from tradingagents.memory.settlement import resolve_benchmark
 from tradingagents.output_languages import OUTPUT_LANGUAGE_OPTIONS
 from tradingagents.portfolio import PortfolioContext, Position
+from tradingagents.screener import (
+    HORIZONS as SCREEN_HORIZONS,
+    UNIVERSES as SCREEN_UNIVERSES,
+    run_screen,
+)
+from tradingagents.screener.research import (
+    MAX_CANDIDATES as SCREEN_RESEARCH_MAX,
+    research_shortlist,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +155,17 @@ def _reasoning_control(provider: str, model: str) -> dict[str, Any] | None:
 
 
 class ConsoleTradingAgentsGraph(TradingAgentsGraph):
-    """The upstream graph as the console runs it; see ``_console_tier_client``."""
+    """The upstream graph as the console runs it; see ``_console_tier_client``.
+
+    ``strategy_note`` (the caller's horizon and whether they short) joins the
+    instrument context every agent reads, so no upstream prompt changes.
+    """
+
+    strategy_note: str = ""
+
+    def resolve_instrument_context(self, ticker: str, asset_type: str = "stock",
+                                   trade_date: str | None = None) -> str:
+        return super().resolve_instrument_context(ticker, asset_type, trade_date) + self.strategy_note
 
 
 @dataclass(frozen=True)
@@ -212,6 +242,18 @@ def load_current_market_chart(
                            history=history)
 
 
+def daily_closes(symbol: str) -> list[tuple[str, float]]:
+    """Every daily close the price path has for ``symbol`` up to today, oldest first."""
+    frame = load_ohlcv(symbol, date.today().isoformat(), fill_gaps=False)
+    frame = frame.dropna(subset=["Close"])
+    return [(row.Date.strftime("%Y-%m-%d"), float(row.Close)) for row in frame.itertuples()]
+
+
+def benchmark_for(ticker: str) -> str:
+    """The regional index a decision on ``ticker`` is measured against (SPY, ^AXJO, ...)."""
+    return resolve_benchmark(ticker, DEFAULT_CONFIG)
+
+
 def load_price_structure(symbol: str, trade_date: date) -> dict[str, Any]:
     """Weekly and monthly bars to today, and the structure read at the analysis date and now.
 
@@ -246,12 +288,15 @@ def data_outcome(output: Any) -> str:
         head.startswith("<") and " unavailable " in head
     ):
         return "unavailable"
-    if "withheld for" in head:
+    if "withheld for" in head.lower():
         return "withheld"
     if head.startswith(("Error", "start_date", "Indicator ")) or "is not supported" in head:
         return "error"
+    # A tool asked about the wrong kind of instrument (statements for a fund,
+    # SEC filings for an ASX listing) answered correctly that there is nothing.
     if head.startswith(("No headlines", "No news found", "No market headlines", "No global news",
-                        "No analyst coverage")):
+                        "No analyst coverage", "No insider transactions", "No SEC filings",
+                        "NOT_A_FUND", "NOT_CRYPTO")):
         return "empty"
     return "ok"
 
@@ -316,6 +361,16 @@ class StatsCallbackHandler(BaseCallbackHandler):
             if name is not None:
                 counts = self.data.setdefault(name, dict.fromkeys(DATA_OUTCOMES, 0))
                 counts[outcome] += 1
+
+    def record_source(self, source: str, outcome: str) -> None:
+        """Tally a source an agent fetched itself, outside any tool call.
+
+        The sentiment analyst reads its social sources before the model runs, so
+        no callback sees them; they report here through ``dataflows.coverage``.
+        """
+        if outcome in DATA_OUTCOMES:
+            with self._lock:
+                self.data.setdefault(f"social:{source}", dict.fromkeys(DATA_OUTCOMES, 0))[outcome] += 1
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -447,6 +502,13 @@ def _build_config(
     memory_log_path: Path | None = None,
 ) -> dict[str, Any]:
     config = copy.deepcopy(DEFAULT_CONFIG)
+    # DEFAULT_CONFIG was built at import; a Finnhub key saved in Settings since
+    # then joins the news chain from the next run.
+    config["data_vendors"]["news_data"] = news_vendor_chain()
+    # A backtest cell (it brings its sweep's memory log) stays strictly
+    # point-in-time; an analysis launched by hand may be dated a few days back
+    # and still read today's snapshots.
+    config["live_data_grace_days"] = 0 if memory_log_path is not None else LIVE_DATA_GRACE_DAYS
     allowed = {
         "llm_provider",
         "deep_think_llm",
@@ -476,6 +538,12 @@ def _build_config(
     config["results_dir"] = str(results_dir)
     if memory_log_path is not None:
         config["memory_log_path"] = str(memory_log_path)
+        # A sweep has its own memory log, so its cells can be scored over the
+        # horizon of the strategy they were decided for rather than upstream's
+        # five sessions. The live log stays at five: it holds every strategy.
+        sessions = strategy_sessions(config_overrides.get("strategy"))
+        if sessions:
+            config["holding_period_days"] = sessions
     config["llm_timeout"] = LLM_REQUEST_TIMEOUT_SECONDS
     config["llm_max_retries"] = LLM_MAX_RETRIES
     return config
@@ -521,8 +589,91 @@ class ConsolePortfolio(PortfolioContext):
 
     positions: list[ConsolePosition] = Field(default_factory=list)
     cash_balances: list[CashBalance] = Field(default_factory=list)
+    # What a run adds for its own ticker; private, so the fingerprint (and with
+    # it a run's resume) is the book's alone.
+    _mark: float | None = PrivateAttr(default=None)
+    _strategy: str | None = PrivateAttr(default=None)
+    _allow_short: bool = PrivateAttr(default=False)
+    _for_run: bool = PrivateAttr(default=False)
+
+    def for_run(self, mark: float | None, strategy: str | None, allow_short: bool) -> ConsolePortfolio:
+        """This book with the analysis-date close and the caller's strategy, for one run's block.
+
+        Without it the block is the one runs read before strategies, so an older
+        run's page still shows what its agents saw.
+        """
+        self._mark, self._strategy, self._allow_short, self._for_run = mark, strategy, allow_short, True
+        return self
 
     def render(self, ticker: str) -> str:
+        return self._render_book(ticker) + (self._render_actions(ticker) if self._for_run else "")
+
+    def _render_actions(self, ticker: str) -> str:
+        """What the caller can do with this instrument: the position's worth, its weight, the moves open to them.
+
+        Upstream's block lists units and an average price. Without the price
+        they were bought against the current one, the agents cannot tell a
+        winner to protect from a loser to cut; without the position's share of
+        the book, they cannot tell a starter position from a concentrated one;
+        and with no word on shorting, a name the caller does not own was rated
+        "Underweight: reduce exposure", which is not an action anyone can take.
+        """
+        held = self.positions_in(ticker)
+        units = sum(p.quantity for p in held)
+        mark = self._mark
+        lines: list[str] = []
+        if units > 0 and mark:
+            quote = next((p.currency for p in held if p.currency), None)
+            cost = sum(p.quantity * p.average_price for p in held if p.average_price is not None)
+            costed = sum(p.quantity for p in held if p.average_price is not None)
+            value = units * mark
+            text = f"- At the analysis-date close of {mark:,.4g} the position is worth about {value:,.0f}"
+            text += f" {quote}" if quote else ""
+            if costed and cost > 0:
+                text += f", {(mark / (cost / costed) - 1) * 100:+.1f}% against its average price"
+            lines.append(text + ".")
+            book = self._book_at_cost(quote)
+            if book:
+                lines.append(f"- It is about {value / (book - cost + value) * 100:.0f}% of the book "
+                             f"(other positions at cost, cash included, in {quote}).")
+        if units > 0:
+            lines.append(f"- Executable now: add, hold, trim or sell the {units:,.4g} units held"
+                         + ("." if not self._allow_short else ", or go short."))
+        elif units == 0:
+            if self._allow_short:
+                lines.append(f"- Executable now: buy {normalize_symbol(ticker)}, wait for a price, stay out, "
+                             "or sell it short.")
+            else:
+                lines.append(
+                    f"- Executable now: buy {normalize_symbol(ticker)} (now, or at a stated price or breakout) "
+                    "or stay out. The caller trades long only, so with no position Underweight and Sell "
+                    "both mean do not buy: say Avoid, not reduce.")
+        spec = STRATEGIES.get(self._strategy or "")
+        if spec:
+            lines.append(f"- Strategy: {spec['label']}, held {spec['holding']}.")
+        return ("\n" + "\n".join(lines)) if lines else ""
+
+    def _book_at_cost(self, currency: str | None) -> float | None:
+        """The book's total at cost in ``currency``, or None when a part of it is in another currency."""
+        if not currency:
+            return None
+        total = 0.0
+        for position in self.positions:
+            if position.average_price is None or (position.currency or self.currency) != currency:
+                return None
+            total += position.quantity * position.average_price
+        balances = self.cash_balances or ([CashBalance(amount=self.cash, currency=self.currency)]
+                                          if self.cash is not None else [])
+        for balance in balances:
+            if (balance.currency or self.currency) == currency:
+                total += balance.amount
+            elif balance.rate and self.currency == currency:
+                total += balance.amount * balance.rate
+            else:
+                return None
+        return total if total > 0 else None
+
+    def _render_book(self, ticker: str) -> str:
         lines = super().render(ticker).split("\n")
         # Upstream writes one "Current position" line per holding of the instrument
         # (several when a broker lists it under more than one spelling), in this order.
@@ -581,10 +732,26 @@ def _portfolio(snapshot: dict[str, Any] | None) -> PortfolioContext | None:
     return None if snapshot is None else ConsolePortfolio.model_validate(snapshot)
 
 
-def portfolio_context(snapshot: dict[str, Any] | None, ticker: str) -> str | None:
+def portfolio_context(snapshot: dict[str, Any] | None, ticker: str, strategy: str | None = None,
+                      allow_short: bool = False, mark: float | None = None) -> str | None:
     """The portfolio block the trader, risk analysts and portfolio manager read."""
     book = _portfolio(snapshot)
-    return book.render(ticker) if book is not None else None
+    if book is None:
+        return None
+    if isinstance(book, ConsolePortfolio) and (strategy or allow_short or mark):
+        book.for_run(mark, strategy, allow_short)
+    return book.render(ticker)
+
+
+def _close_on(ticker: str, trade_date: str) -> float | None:
+    """The last close on or before ``trade_date``, or None when prices cannot be had."""
+    try:
+        frame = load_ohlcv(ticker, trade_date)
+        closes = frame[frame["Date"] <= pd.Timestamp(trade_date)]["Close"]
+        return float(closes.iloc[-1]) if len(closes) else None
+    except Exception as exc:  # noqa: BLE001 - the mark adds to the block; it never stops a run
+        logger.info("No analysis-date close for %s: %s", ticker, exc)
+        return None
 
 
 def book_position(snapshot: dict[str, Any] | None, ticker: str) -> dict[str, Any] | None:
@@ -627,7 +794,14 @@ def run_streaming_analysis(
     """
     report_dir.mkdir(parents=True, exist_ok=True)
     config = _build_config(config_overrides, results_dir or RESULTS_DIR, memory_log_path)
+    strategy = config_overrides.get("strategy")
+    allow_short = bool(config_overrides.get("allow_short"))
+    strategy_note = render_strategy(strategy, allow_short)
     book = _portfolio(portfolio)
+    if isinstance(book, ConsolePortfolio):
+        book.for_run(_close_on(ticker, trade_date), strategy, allow_short)
+        # The block exactly as the decision agents read it, for the run's page.
+        on_status("book_context", {"text": book.render(ticker)})
     stats = StatsCallbackHandler()
     seen: dict[str, tuple[str, dict[str, Any] | None]] = {}
     graph: ConsoleTradingAgentsGraph | None = None
@@ -652,6 +826,7 @@ def run_streaming_analysis(
             config=config,
             callbacks=[stats],
         )
+        graph.strategy_note = strategy_note
         init_state = graph.create_run_state(ticker, trade_date, asset_type, book)
         args = graph.propagator.get_graph_args(callbacks=[stats])
         checkpoint_tid = graph.begin_checkpoint(ticker, trade_date, asset_type, book)
@@ -663,12 +838,15 @@ def run_streaming_analysis(
         # files its report, that analyst's report alone. Merge them as the CLI
         # does so a report appears the moment its analyst finishes.
         final_state: dict[str, Any] = {}
-        for _messages, chunk in graph.stream_run(graph.checkpoint_input(init_state), **args):
-            check_stop()
-            if chunk is None:
-                continue
-            final_state.update(chunk)
-            emit_changed(final_state)
+        # The stream copies this context as it starts, so the sources the
+        # sentiment analyst fetches itself are tallied with the tool calls.
+        with data_coverage.recording(stats.record_source):
+            for _messages, chunk in graph.stream_run(graph.checkpoint_input(init_state), **args):
+                check_stop()
+                if chunk is None:
+                    continue
+                final_state.update(chunk)
+                emit_changed(final_state)
         if not final_state.get("final_trade_decision"):
             raise RuntimeError("TradingAgents completed without returning a final decision")
 
@@ -705,9 +883,11 @@ def run_streaming_analysis(
             config=config,
             callbacks=[stats],
         )
-        final_state, decision = fallback.propagate(
-            ticker, trade_date, asset_type=asset_type, portfolio=book
-        )
+        fallback.strategy_note = strategy_note
+        with data_coverage.recording(stats.record_source):
+            final_state, decision = fallback.propagate(
+                ticker, trade_date, asset_type=asset_type, portfolio=book
+            )
         emit_changed(final_state)
         report_path = fallback.save_reports(final_state, ticker, save_path=report_dir)
         return AdapterResult(final_state, decision, stats.snapshot(), report_path, degraded_streaming=True)
@@ -934,3 +1114,83 @@ def sweep_blocker(error_message: str | None) -> str | None:
     if claude_code.INSTALL_HINT in text:
         return "Claude Code was not found on the backend's machine. Install it, then resume."
     return None
+
+
+# --- the screener and the data-source check -----------------------------------------
+
+
+def screen_catalog() -> dict[str, Any]:
+    """The universes and horizons a screen can be run for."""
+    return {
+        "universes": [
+            {"id": u.id, "label": u.label, "market": u.market, "kind": u.kind, "description": u.description,
+             "benchmark": u.benchmark}
+            for u in SCREEN_UNIVERSES.values()
+        ],
+        "horizons": [
+            {"id": key, "label": spec["label"], "holding": spec["holding"], "weights": spec["weights"]}
+            for key, spec in SCREEN_HORIZONS.items()
+        ],
+        "research_max": SCREEN_RESEARCH_MAX,
+    }
+
+
+def run_market_screen(
+    *,
+    universe: str,
+    horizon: str,
+    tickers: list[str] | None,
+    top: int,
+    as_of: str | None,
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[str, Any]:
+    """Rank a universe for a horizon; no model is called."""
+    return _jsonable_tree(run_screen(universe, horizon, tickers=tickers, top=top, as_of=as_of, progress=progress))
+
+
+def research_screen(
+    *,
+    result: dict[str, Any],
+    config_overrides: dict[str, Any],
+    count: int,
+    progress: Callable[[str, int, int], None] | None = None,
+    holdings: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Have the deep model triage a screen's shortlist: one call over gathered evidence."""
+    config = _build_config(config_overrides, RESULTS_DIR)
+    stats = StatsCallbackHandler()
+    llm = _console_tier_client(config, "deep").get_llm()
+    # The evidence packs read news and profiles through the data layer, which
+    # takes its vendors and cache directory from the run's config.
+    with run_config(config):
+        answer = research_shortlist(result, llm, count=count, callbacks=[stats], progress=progress,
+                                    holdings=holdings)
+    usage = stats.snapshot()
+    return {**answer, "model": config.get("deep_think_llm"), "provider": tier_provider(config, "deep"),
+            "usage": {key: usage[key] for key in ("llm_calls", "tokens_in", "tokens_out", "api_equivalent_usd")}}
+
+
+def check_data_sources(ticker: str, as_of: str | None = None) -> dict[str, Any]:
+    """Ask every data source for one ticker, as an analysis launched by hand would."""
+    return data_health.check_sources(ticker, as_of, _build_config({}, RESULTS_DIR))
+
+
+def data_source_keys() -> list[dict[str, Any]]:
+    """The optional data keys, what each unlocks and whether it is set (never its value)."""
+    return data_health.key_status()
+
+
+def _jsonable_tree(value: Any) -> Any:
+    """A result with only JSON types: numpy numbers and NaN do not survive a JSON column."""
+    if isinstance(value, dict):
+        return {str(key): _jsonable_tree(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable_tree(item) for item in value]
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) or hasattr(value, "item"):
+        number = value.item() if hasattr(value, "item") else value
+        if isinstance(number, float) and (number != number or number in (float("inf"), float("-inf"))):
+            return None
+        return number
+    return str(value)

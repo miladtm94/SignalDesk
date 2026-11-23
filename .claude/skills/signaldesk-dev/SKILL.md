@@ -32,6 +32,13 @@ TradingAgents on 2026-11-03, still in upstream's fork network — branch `main`)
   CLI, Python API and SignalDesk.
 - **SignalDesk Backtests** (upstream's engine, in the browser), **Holdings**
   (decide against the saved book), **Stop/Resume** for runs.
+- **Screener** (`tradingagents/screener/`, the Screener page, `tradingagents
+  screen`): ranks a universe for a swing or long-term horizon without a model,
+  then one deep-model call triages the shortlist.
+- **Data that fits the instrument** (2026-11-16): the live window
+  (`live_data_grace_days`), SEC filings, fund and crypto profiles, Bluesky /
+  Reddit API / ApeWisdom social sources, article summaries, and a source check
+  (`dataflows/health.py`, Settings → Data sources, `tradingagents sources`).
 
 Commit history to know (2026-10-23): `b70a7d2` merge of upstream v0.7.0 with adapter
 fixes, `2db658a` claude provider, `b9d5d25` SignalDesk plan + holdings + stop,
@@ -49,10 +56,12 @@ chart levels with outcomes, data coverage). Check
 | LLM providers | `tradingagents/llm_clients/` — `factory.py` routes providers; `claude_code.py` (CLI bridge) + `claude_client.py` (LangChain model) are fork-owned |
 | CLI | `cli/main.py` (commands incl. `backtest`, `login`, `logout`), `cli/prompts.py` (provider menu, `PLAN_PROVIDERS`, sign-in checks), `cli/selections.py` |
 | Console ↔ core boundary | `backend/adapters/tradingagents_adapter.py` — the **only** console module that imports `tradingagents` |
-| Console API | `backend/app/api/{runs,backtests,portfolio,config,watchlist}.py` |
-| Console services | `backend/app/services/{orchestrator,backtests,portfolio,providers,costs,secrets,charts}.py` |
+| Console API | `backend/app/api/{runs,backtests,screens,portfolio,config,watchlist}.py` |
+| Console services | `backend/app/services/{orchestrator,backtests,screens,portfolio,providers,costs,secrets,charts,signals,track_record}.py` |
+| Fork data layer | `tradingagents/dataflows/{social,coverage,health,fetch}.py`, `vendors/{bluesky,reddit_api,apewisdom,finnhub,crypto_market,sec_filings,google_news,stockanalysis}.py`, `vendors/yahoo/{funds,screen,street}.py`, `agents/{signaldesk_tools,signaldesk_strategy}.py` |
+| Screener | `tradingagents/screener/{universe,engine,research}.py`, `cli/signaldesk_commands.py` |
 | Console schema | `backend/app/{models,schemas,database,settings}.py` |
-| Frontend | `frontend/src/App.tsx` (shell, dashboard, new analysis, run view, settings), `Backtests.tsx`, `Holdings.tsx`, `ModelSetup.tsx`, `Report.tsx` (agent markdown renderer), `shared.tsx`, `api.ts`, `styles.css` |
+| Frontend | `frontend/src/App.tsx` (shell, dashboard, new analysis, run view, settings), `Backtests.tsx`, `Screener.tsx`, `DataSources.tsx`, `Holdings.tsx`, `ModelSetup.tsx`, `Report.tsx` (agent markdown renderer), `shared.tsx`, `api.ts`, `styles.css` |
 | Docs | `docs/WEB_CONSOLE.md` (user guide), `docs/ARCHITECTURE.md`, `docs/UPSTREAM_UPGRADE.md` (migration log + every upstream file the fork touches), `docs/TESTING.md`, `KNOWN_UPSTREAM_ISSUES.md` |
 
 `references/architecture.md` has the full map, the run/backtest data flows, the
@@ -91,7 +100,16 @@ DB tables and every API route.
 8. **Schema changes:** new tables come from `create_all`; new columns on existing
    tables must be **nullable** — `database._add_missing_columns` adds them to
    users' existing SQLite files at start-up and refuses non-nullable ones.
-9. **Tests stay offline and isolated.** `tradingagents` loads the developer's
+9. **A site is read only where its own rules admit it, and requests carry no
+   identity.** ASX's website terms forbid automated access (its Markit endpoints
+   answer without a key, and are still not used); Seeking Alpha is not read;
+   StockAnalysis only as a robots.txt-following fallback. Fork vendors send a
+   generic User-Agent (`dataflows/fetch.USER_AGENT`) and put keys in headers.
+10. **Point-in-time has one exception, and backtests never get it.**
+    `live_data_grace_days` lets an analysis launched by hand, dated up to four
+    days back, read today's snapshots. `_build_config` sets 0 whenever a memory
+    log path is passed (a backtest cell). Do not widen it or apply it to cells.
+11. **Tests stay offline and isolated.** `tradingagents` loads the developer's
    `.env` on import, so pin config values (debate rounds, provider) in tests. Use
    the fake `claude` executable (`tests/test_claude_plan_provider.py`) and the
    faked analysis/settlement (`backend/tests/test_backtests.py`) instead of real
@@ -114,6 +132,22 @@ DB tables and every API route.
   `~/.claude/local`, the Agent SDK's bundled copy and editor-bundled copies
   (`~/.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude`).
   `TRADINGAGENTS_CLAUDE_CLI` overrides.
+- **yfinance must be ≥ 1.8.0**: Yahoo retired the news endpoint 1.7.0 used
+  (`get_news` then raises "Yahoo Finance is currently down"). The `.venv` was
+  upgraded on 2026-11-16; a Docker image rebuilt since early November has it.
+- The user's Gemini key is on the **free tier** (15 requests a minute per
+  model): a four-analyst run exceeds it. For a free live test use two analysts,
+  different quick and deep models, and `TRADING_CONSOLE_LLM_MAX_RETRIES=6`.
+- **Docker's disk is 58 GB and fills up.** Each backend build leaves about 1 GB of
+  image and several GB of build cache. On 2026-11-16 two rebuilds took it to 100%
+  and the backend crash-looped with `sqlite3.OperationalError: database or disk is
+  full`. Before a rebuild run `docker system df`; if the build cache is tens of GB,
+  `docker builder prune -f` (and `docker image prune -f` for untagged leftovers)
+  frees it without touching volumes or tagged images. After a rebuild, check
+  `/api/health` through the UI port, not only the compose exit code.
+- Background servers: start each with its own `run_in_background` command.
+  `isolated_console.sh start` piped into `tail` never returns (the servers hold
+  the pipe), and stopping that command stops the servers.
 - Since v0.7.1 the whole core suite passes on macOS (the old
   `test_cache_writes.py` failures were fixed upstream).
 - Node here is 18; current `playwright-core` needs Node 20, so install

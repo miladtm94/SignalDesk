@@ -165,8 +165,33 @@ history is kept. For a throwaway database instead, use
    their holding window has not traded yet. Come back after it has and press
    **Settle N pending**.
 
+9. **Settings → Data sources → Check a ticker.** Enter `NVDA` and press **Check
+   data sources**: within ten seconds every source that applies to a US company
+   reads **Working**, except Reddit posts (Reddit refuses its public feed from
+   most networks and issues no API keys; the mention counts carry Reddit). Try
+   `NXT.AX` (StockTwits, SEC filings and Reddit mention counts read **Not
+   applicable**; Bluesky works), `NDQ.AX` (the company tools do not apply; the
+   fund profile does) and `BTC-USD` (the crypto profile does).
+10. **Screener.** Choose **ASX 200** and **Swing trade**, keep 25 candidates and
+    press **Run screen**. In under a minute the page shows the market regime,
+    then the shortlist with each score's parts, the weekly setup and its levels.
+    Click a row for the detail; **Analyze** opens the analysis form with the
+    ticker filled in. Press **Research the shortlist**, choose the Claude plan
+    with Sonnet 5.5 at low effort and 5 candidates: one call, a minute or two,
+    and each candidate gets a verdict, thesis, catalysts, risks and plan.
+11. **Check the screen's method.** Run **US large caps**, **Swing trade**, with
+    **As of** set three or four months back. The result adds "What the picks did
+    next": the top picks' 21- and 63-session returns against the universe median.
+12. **The live window.** Start an analysis dated two days back: the fundamentals
+    report still has the company profile and the consensus, and the Data
+    coverage card shows no "Withheld for a past date" rows. A backtest cell on
+    the same date still withholds them.
+
 Backtest cells don't appear in the Overview history; they live on their
 backtest. Reports are saved under `reports/<run id>/`.
+
+From a terminal the same checks are `tradingagents sources NXT.AX` and
+`tradingagents screen asx_200 --horizon swing --top 15`.
 
 ---
 

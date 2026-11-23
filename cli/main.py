@@ -10,6 +10,7 @@ from cli.display import console
 from cli.models import AnalystType, AssetType
 from cli.prompts import CLAUDE_PLAN, PLAN_PROVIDERS, filter_analysts_for_asset_type, parse_analysts
 from cli.run import run_analysis
+from cli.signaldesk_commands import register as register_signaldesk_commands
 from tradingagents.backtest import iter_grid, run_backtest, summarize
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.portfolio import load_portfolio
@@ -159,6 +160,9 @@ def backtest(
     for ticker, reason in result.settlement_failures:
         console.print(f"[yellow]unsettled:[/yellow] {ticker}: {reason}")
 
+
+# SignalDesk's own commands (`screen`, `sources`) live in a file of their own.
+register_signaldesk_commands(app)
 
 # The plans `login` and `logout` take: the providers signed in to, not keyed.
 Plan = StrEnum("Plan", {name: name for name in PLAN_PROVIDERS})

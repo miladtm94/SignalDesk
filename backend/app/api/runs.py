@@ -50,6 +50,7 @@ from ..services.costs import estimate_run_cost
 from ..services.orchestrator import TERMINAL_STATUSES, orchestrator
 from ..services.portfolio import load_book
 from ..services.providers import get_provider_configuration
+from ..services.signals import run_signal
 from ..services.technicals import WARMUP, chart_technicals
 from ..settings import DAILY_SPEND_CAP_USD
 
@@ -105,6 +106,9 @@ def _serialize_run(run: Run, detail: bool = False) -> dict:
         "usage": run.usage,
         "used_portfolio": run.portfolio_snapshot is not None,
         "backtest_id": run.backtest_id,
+        "signal": run_signal(run.decision, run.sections, book_position(run.portfolio_snapshot, run.ticker),
+                             run.config_snapshot),
+        "strategy": (run.config_snapshot or {}).get("strategy"),
     }
     if detail:
         output.update(
@@ -115,10 +119,20 @@ def _serialize_run(run: Run, detail: bool = False) -> dict:
                 "notes": sorted(run.notes, key=lambda item: item.created_at, reverse=True),
                 "events": sorted(run.events, key=lambda item: item.sequence),
                 "portfolio_snapshot": run.portfolio_snapshot,
-                "portfolio_context": portfolio_context(run.portfolio_snapshot, run.ticker),
+                "portfolio_context": _book_context(run),
             }
         )
     return output
+
+
+def _book_context(run: Run) -> str | None:
+    """The book block as the run's agents read it: recorded at run start, else rebuilt without the close."""
+    for event in sorted(run.events, key=lambda item: item.sequence, reverse=True):
+        if event.event_type == "book_context" and isinstance(event.payload, dict) and event.payload.get("text"):
+            return str(event.payload["text"])
+    config = run.config_snapshot or {}
+    return portfolio_context(run.portfolio_snapshot, run.ticker, config.get("strategy"),
+                             bool(config.get("allow_short")))
 
 
 @router.post("", response_model=RunCreated, status_code=status.HTTP_202_ACCEPTED)

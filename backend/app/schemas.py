@@ -35,6 +35,12 @@ class AnalysisSettings(BaseModel):
     anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     # Decide against the saved book (Holdings) instead of without portfolio context.
     use_portfolio: bool = False
+    # The caller's horizon, which every agent reads; None for a run launched
+    # before strategies (its agents chose a horizon themselves).
+    strategy: Literal["swing", "position", "long_term"] | None = None
+    # Long only unless the caller says they short: a bearish call on a name
+    # they do not hold then reads "do not buy", not "reduce".
+    allow_short: bool = False
 
     @field_validator("selected_analysts")
     @classmethod
@@ -118,6 +124,36 @@ class EventOut(BaseModel):
     created_at: datetime
 
 
+class SignalFactorOut(BaseModel):
+    key: str
+    label: str
+    value: int
+    reading: str
+    weight: float
+
+
+class SignalMoveOut(BaseModel):
+    tone: Literal["positive", "neutral", "negative"]
+    headline: str
+    detail: str
+
+
+class SignalOut(BaseModel):
+    """The run's views on one gauge, and the move it means for the book (read from the reports, not stored)."""
+
+    score: int
+    zone: str
+    rating_equivalent: str
+    conviction: Literal["High", "Medium", "Low"]
+    agree: int
+    sided: int
+    factors: list[SignalFactorOut]
+    move: SignalMoveOut | None = None
+    strategy: str | None = None
+    # The final decision's stated holding period, as written.
+    horizon: str | None = None
+
+
 class RunSummary(BaseModel):
     id: str
     ticker: str
@@ -143,6 +179,8 @@ class RunSummary(BaseModel):
     usage: UsageOut | None = None
     used_portfolio: bool = False
     backtest_id: str | None = None
+    signal: SignalOut | None = None
+    strategy: str | None = None
 
 
 class RunDetail(RunSummary):
@@ -701,3 +739,61 @@ class BacktestDetail(BacktestSummary):
     config_snapshot: dict[str, Any]
     portfolio_snapshot: dict[str, Any] | None
     cells: list[BacktestCellOut]
+
+
+class ResearchModel(BaseModel):
+    """The model that triages a screen's shortlist, and how hard it thinks."""
+
+    llm_provider: str
+    deep_think_llm: str
+    quick_think_llm: str | None = None
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    output_language: str = Field(default="English", min_length=2, max_length=40)
+    google_thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
+    openai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] | None = None
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    count: int = Field(default=10, ge=3, le=15)
+
+
+class ScreenCreate(BaseModel):
+    universe: str = Field(min_length=2, max_length=40)
+    horizon: Literal["swing", "invest"] = "swing"
+    tickers: list[str] = Field(default_factory=list, max_length=80)
+    top: int = Field(default=25, ge=5, le=60)
+    # Run the screen as of a past date and report what its picks did afterwards.
+    as_of: date | None = None
+    # Triage the shortlist with a model once the screen is ranked.
+    research: ResearchModel | None = None
+
+    @field_validator("tickers")
+    @classmethod
+    def normalize_tickers(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(_compact_symbol(ticker) for ticker in value if ticker.strip()))
+
+
+class ScreenSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    universe: str
+    universe_label: str
+    horizon: str
+    params: dict[str, Any]
+    status: str
+    progress: dict[str, Any] | None = None
+    research_status: str | None = None
+    error_message: str | None = None
+    research_error: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    as_of: str | None = None
+    screened: int | None = None
+    regime: str | None = None
+    leaders: list[str] = Field(default_factory=list)
+
+
+class ScreenDetail(ScreenSummary):
+    result: dict[str, Any] | None = None
+    research: dict[str, Any] | None = None
+    # ticker -> the latest full analysis of it: its run id, date, status and rating.
+    analyses: dict[str, dict[str, Any]] = Field(default_factory=dict)

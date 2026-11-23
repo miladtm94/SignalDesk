@@ -91,6 +91,59 @@ memory log (`load_entries`) and scored with upstream's `summarize`. A Stop sets 
 flag for the sweep and stops the running cell between steps; a backend restart
 leaves the backtest `stopped` and resumable.
 
+## Data sources
+
+The fork's own sources are fork-owned modules under `tradingagents/dataflows/`,
+so an upstream release that reworks its vendors does not collide with them:
+
+- `date_window.is_historical` honours `live_data_grace_days` (0 in the core,
+  4 for an analysis launched from the console, 0 for a backtest cell).
+- `social.py` keeps upstream's `fetch_stocktwits_messages`, `fetch_reddit_posts`
+  and `subreddits_for` names, so the sentiment analyst only changes its import;
+  behind them are `vendors/bluesky.py`, `vendors/reddit_api.py` and
+  `vendors/apewisdom.py`. Each source reports its outcome to `coverage.py`, a
+  context-bound recorder the adapter's stats handler listens to, because those
+  fetches happen outside any tool call.
+- `agents/signaldesk_strategy.py` holds the strategies (horizon, guidance,
+  sessions) and renders the strategy block; the adapter's
+  `ConsoleTradingAgentsGraph.resolve_instrument_context` appends it, and
+  `ConsolePortfolio.for_run` adds the analysis-date close, P/L, weight and the
+  executable actions to the book block (private attributes, so the fingerprint
+  is unchanged). The run records that block as a `book_context` event.
+- `backend/app/services/signals.py` reads a run's views from its rendered
+  sections into one -100..100 signal and a book-aware move (display only, like
+  `charts.py`), and gives screen candidates the same gauge.
+  `services/track_record.py` scores completed runs against daily closes at
+  5/20/60 sessions (`/api/track-record`).
+- `agents/signaldesk_tools.py` adds `get_company_filings`
+  (`vendors/sec_filings.py`), `get_fund_profile` (`vendors/yahoo/funds.py`) and
+  `get_crypto_profile` (`vendors/crypto_market.py`) to the fundamentals analyst.
+- `vendors/finnhub.py` is registered in the router; it joins the `news_data`
+  chain only when `FINNHUB_API_KEY` is set (`default_config.news_vendor_chain`).
+- `health.py` asks every source for one ticker and classifies each answer. The
+  console serves it at `/api/config/data-sources/check`.
+
+Sites are read only where their own rules admit it: ASX's website terms forbid
+automated access, so its announcements are not read; Seeking Alpha is not read;
+StockAnalysis only as a robots.txt-following fallback. Requests carry a generic
+client name, never the person's identity, and a key travels in a header, never
+in a URL.
+
+## Screener
+
+`tradingagents/screener/` ranks a universe without a model: `universe.py` names
+the instruments (Yahoo's screener for stocks, curated lists for ETFs, CoinGecko
+for crypto), `engine.py` measures each one from its daily bars, ranks them as
+percentiles for the chosen horizon and reads the market's regime, and
+`research.py` builds one evidence pack per top candidate and asks the deep model
+for a typed triage in a single call. Bulk Yahoo reads live in
+`dataflows/vendors/yahoo/screen.py`, since only the data layer imports yfinance.
+
+In the console a screen is a row in `screens` (parameters, progress, the result
+and the triage as JSON). `ScreenService` runs it on a worker thread and the page
+polls; the triage can be asked for with the screen or later. Nothing a screen
+produces feeds a run: **Analyze** only prefills the analysis form.
+
 ## Deployment decision
 
 The console is intentionally local-only, matching the engineering brief. The

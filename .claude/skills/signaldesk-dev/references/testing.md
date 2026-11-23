@@ -1,6 +1,39 @@
 # Testing reference
 
-## Last known results (2026-11-09, uncommitted on `main`: weekly/monthly zones, analyst coverage, IBKR Flex)
+## Last known results (2026-11-16, uncommitted on `feat/swing-zones-coverage-ibkr`: data reliability + screener)
+
+- Core suite: 1643 passed, 1 skipped. Console suite: 165 passed. Lint, `tsc -b`, `vite build`: clean.
+- Live sources (no LLM), `tradingagents sources` / `health.check_sources`: NVDA 18 of 19
+  applicable working (only anonymous Reddit refused), NXT.AX 15 of 16, NDQ.AX 10 of 11,
+  BTC-USD 12 of 13. Before the change: Reddit 403 after a 60 s wait on every run,
+  StockTwits 404 on every ASX ticker, ETF and crypto fundamentals empty, Yahoo's news
+  feed dead on yfinance 1.7.0.
+- Live runs on the isolated console, Gemini 3.5 Flash-Lite (free tier):
+  NVDA dated 2026-11-13 (three days back), news + fundamentals: completed, 20 calls,
+  88K tokens in; every tool `ok`, nothing withheld (profile, insiders, consensus,
+  prediction markets, SEC filings incl. the 12 Nov officer-departure 8-K).
+  NDQ.AX dated today, sentiment + fundamentals: the analysts finished (the
+  fundamentals analyst called only `get_fund_profile`; social sources tallied), then
+  the deep model (Gemini 3.8 Flash) answered 503 "high demand" and the run was stopped.
+- Screener live: ASX 200 swing in ~8 s (187 of 198 screened), ASX 200 long-term ~16 s
+  cold, US ETFs, crypto top 50 (29 of 50 have Yahoo prices), custom mixed list, and
+  US large caps as of 2026-07-31: top-20 median +6.8% over 63 sessions against a
+  universe median of +2.4% (one sample). Triage of 6 ASX candidates: one call, 6.5K
+  tokens in; it passed on RWC.AX for its takeover scheme.
+- UI checked headless at 1500 px and 390 px: Screener form and history, a screen with
+  regime, shortlist and row detail, the past-dated outcome table, Settings → Data
+  sources with a check of NXT.AX, the check under the ticker on the analysis form.
+- Docker console rebuilt (project `tradingagents`, `WITH_CLAUDE_CODE=1`, no 8765
+  publish, `TZ=Australia/Sydney` now in `.env`): health, 31 runs kept, Claude Pro
+  ready, the source check 15 of 16 for NXT.AX from inside the container. One ASX 200
+  swing screen with the triage on the Claude plan (Haiku 5.5, low effort, 4
+  candidates): one call, 7.9K tokens in, typed picks returned. Its write-up noticed
+  that every "next earnings" date was in the past, which was Yahoo's last-report
+  date shown as the next one: fixed in `engine._earnings_date`.
+- Not run: the Reddit Data API and Finnhub paths against the live services (no keys),
+  and a four-analyst run on the Claude plan with the new tools.
+
+## Earlier results (2026-11-09, uncommitted on `main`: weekly/monthly zones, analyst coverage, IBKR Flex)
 
 - Core suite: 1532 passed, 1 skipped. Console suite: 128 passed. Lint, `tsc -b`, `vite build`: clean.
 - Live Yahoo (no LLM): `get_price_structure` on PLTR, NXT.AX, BTC-USD, SPY and

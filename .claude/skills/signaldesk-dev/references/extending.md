@@ -36,6 +36,37 @@ Each recipe lists the touch points in order. Finish every change with
 5. Backend: a router in `backend/app/api/` included in `app/main.py`, logic in
    `services/`, anything from `tradingagents` behind an adapter function.
 
+## Add a data source
+
+1. A fork-owned module under `tradingagents/dataflows/vendors/` using
+   `dataflows/fetch.py` (`get_json`, `cached`): failures raise
+   `VendorUnavailableError` naming the source and never the URL; a key goes in a
+   header. Read the site's terms and robots.txt first (invariant 9).
+2. Decide what a past date gets: served as of its date (a dated record), or a
+   "withheld for <date>" note via `date_window.is_historical`.
+3. Expose it as a tool in `agents/signaldesk_tools.py` (catch `VendorError`s and
+   return the router's sentinels) and add it to the analyst's `TOOLS` and prompt;
+   or, for the sentiment analyst, behind `dataflows/social.py` with a
+   `coverage.record(source, outcome)`.
+4. Add it to `dataflows/health.checks`, to `coverageGroups` in `App.tsx`, and to
+   `adapter.data_outcome` if its "nothing here" wording is new.
+5. An optional key: `health.OPTIONAL_KEYS` and `EXTRA_SECRET_NAMES`
+   (`services/secrets.py`); document it in `.env.example`.
+6. Tests with mocked answers (the suite refuses the network), then one live call.
+
+## Change the screener
+
+- A universe: a `Universe` row and a branch in `universe.members`; stock
+  universes are Yahoo screener queries (`vendors/yahoo/screen.equity_universe`).
+- A factor: compute it in `engine.price_factors` or `engine.fundamentals`, rank
+  it with `percentile_ranks`, fold it into a component, and keep the weights in
+  `HORIZONS` summing to 1 (the frontend shows them; `FACTOR_COPY` in
+  `Screener.tsx` describes each). Add it to `research._numbers` if the model
+  should see it.
+- A gate: beside `PINNED_ATR_PCT` in `run_screen`, with a `skipped` reason so the
+  note says how many were left out.
+- Check a change with a past-dated screen on two universes before trusting it.
+
 ## Add a database field or table
 
 - New table: a model in `backend/app/models.py`; `create_all` creates it.

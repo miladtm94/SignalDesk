@@ -7,9 +7,11 @@ told the feed is unavailable and decide without the news that moved the stock
 date range (``after:``/``before:``) and needs no key, so a past run reads what was
 published in its own window.
 
-The feed carries a headline, its source and a publication date, not the article.
-Every item is kept to the requested window on its publication date, like every
-other dated path (``in_window``). A window that ended days ago is cached for
+The feed carries a headline, its source and a publication date, not the article;
+``article_summaries`` adds what Finnhub (with a key) and Yahoo's feed say the
+articles contain. Every item is kept to the requested window on its publication
+date, like every other dated path (``in_window``), and a site's quote page
+("... Stock Price, News, Quote & History") is not counted as news. A window that ended days ago is cached for
 good, so a re-run or a backtest cell reads the same headlines as the first run;
 a window reaching the present is refetched after half an hour.
 """
@@ -233,7 +235,7 @@ def search(query: str, start_date: str, end_date: str, edition: tuple[str, str] 
     kept, seen = [], set()
     for item in items:
         published = datetime.fromisoformat(item["published"])
-        if _key(item) not in seen and in_window(published, start, end):
+        if _key(item) not in seen and in_window(published, start, end) and not is_quote_page(item["title"]):
             seen.add(_key(item))
             kept.append(item)
     return kept
@@ -242,6 +244,18 @@ def search(query: str, start_date: str, end_date: str, edition: tuple[str, str] 
 def _key(item: dict) -> str:
     """A headline as it reads, so one story syndicated with other punctuation counts once."""
     return re.sub(r"\W+", " ", item["title"].lower()).strip()
+
+
+# A quote page is not news: "NVIDIA Corporation (NVDA) Stock Price, News, Quote & History".
+_QUOTE_PAGE = re.compile(
+    r"stock price,? (?:news,? )?quote|price,? quote,? news|quote,? news (?:&|and) history|"
+    r"\bstock quote\b.*\bhistory\b|share price (?:today|live|chart)\b|live share price|"
+    r"(?:stock|share) price (?:&|and) (?:news|chart)", re.I)
+
+
+def is_quote_page(title: str) -> bool:
+    """Whether a result is a site's quote page rather than an article."""
+    return bool(_QUOTE_PAGE.search(title))
 
 
 def _lines(items: list[dict]) -> str:
@@ -268,11 +282,76 @@ def get_news_google(ticker: str, start_date: str, end_date: str) -> str:
         items += [item for item in found if _key(item) not in known]
     if len(failures) == len(queries):
         raise failures[0]
+    summaries = article_summaries(ticker, start_date, end_date)
     if not items:
+        if summaries:
+            return f"## {ticker} News, from {start_date} to {end_date}\n\n{summaries}"
         return (f"No headlines about {subject} published between {start_date} and {end_date} "
                 f"were found by {SOURCE}.")
     return (f"## {ticker} News, from {start_date} to {end_date} ({SOURCE}: date · source · headline, "
-            f"{min(limit, len(items))} most relevant found)\n\n{_lines(items[:limit])}\n")
+            f"{min(limit, len(items))} most relevant found)\n\n{_lines(items[:limit])}\n"
+            + (f"\n{summaries}" if summaries else ""))
+
+
+SUMMARY_LIMIT = 8
+SUMMARY_CHARS = 420
+
+
+def article_summaries(ticker: str, start_date: str, end_date: str) -> str:
+    """What the window's articles say, where a source carries more than the headline.
+
+    The search feed gives a headline and a publisher. Finnhub (with a key) and
+    Yahoo's own feed carry a summary for each article, so the ones published in
+    the window are added under the headlines. Either source failing leaves the
+    headlines as they were: summaries only add to them.
+    """
+    start, end = datetime.strptime(start_date, "%Y-%m-%d"), datetime.strptime(end_date, "%Y-%m-%d")
+    found: list[dict] = []
+    try:
+        from tradingagents.dataflows.vendors import finnhub
+        if finnhub.configured():
+            found += [{**a, "via": "Finnhub"} for a in finnhub.company_news(ticker, start_date, end_date)]
+    except Exception as exc:  # noqa: BLE001 - summaries are an extra
+        logger.debug("No Finnhub summaries for %s: %s", ticker, exc)
+    try:
+        from tradingagents.dataflows.vendors.yahoo.common import yf_retry
+        from tradingagents.dataflows.vendors.yahoo.news import _extract_article_data, yf
+        feed = yf_retry(lambda: yf.Ticker(normalize_symbol(ticker)).get_news(count=30)) or []
+        for article in (_extract_article_data(a) for a in feed):
+            if article["pub_date"] is not None:
+                found.append({"title": article["title"], "summary": article["summary"],
+                              "source": article["publisher"], "published": article["pub_date"], "via": "Yahoo Finance"})
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("No Yahoo summaries for %s: %s", ticker, exc)
+    # A ticker's feed carries market round-ups that only tag it; keep what names it.
+    canonical = normalize_symbol(ticker)
+    base = re.split(r"[.\-=]", canonical.lstrip("^"))[0].lower()
+    name = (search_name(_profile_name(canonical)) or "").lower()
+    names = [term for term in (name, name.split()[0] if name else "") if len(term) >= 4]
+
+    def about(text: str) -> bool:
+        lowered = text.lower()
+        return any(term in lowered for term in names) or (
+            len(base) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(base)}(?![a-z0-9])", lowered) is not None)
+
+    kept, seen = [], set()
+    for article in sorted(found, key=lambda a: a["published"], reverse=True):
+        summary = " ".join(str(article.get("summary") or "").split())
+        key = _key(article)
+        if (key in seen or len(summary) < 60 or summary.lower() == article["title"].lower()
+                or is_quote_page(article["title"]) or not in_window(article["published"], start, end)
+                or not about(f"{article['title']} {summary}")):
+            continue
+        seen.add(key)
+        kept.append(f"- {article['published']:%Y-%m-%d} · {article['source']} · {article['title']}\n"
+                    f"  {summary[:SUMMARY_CHARS]}{'…' if len(summary) > SUMMARY_CHARS else ''}")
+        if len(kept) >= SUMMARY_LIMIT:
+            break
+    if not kept:
+        return ""
+    sources = " and ".join(dict.fromkeys(a["via"] for a in found))
+    return (f"### What the articles say ({sources}: summaries of articles published in the window)\n\n"
+            + "\n".join(kept) + "\n")
 
 
 def get_global_news_google(as_of_date: str, look_back_days: int | None = None, limit: int | None = None) -> str:

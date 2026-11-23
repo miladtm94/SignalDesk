@@ -241,6 +241,62 @@ missing indexes.
   / Wait for breakout / Hold / Take profit / Exit / Avoid), read leniently
   (`_read_stance`), rendered as `**Action Now**` after the rating.
 
+## 6c. Data reliability and the screener (2026-11-16)
+
+- `dataflows/date_window.py`: `is_historical(run_date)` is False for a date
+  inside `live_data_grace_days` (config; 0 in core, console `_build_config` sets
+  `LIVE_DATA_GRACE_DAYS`=4 unless a memory log path marks a backtest cell).
+  `live_window_note` is appended to the instrument context (`agents/context.py`),
+  which also says "fund, not a company" for Yahoo quote types ETF/MUTUALFUND.
+- `dataflows/social.py`: drop-in `fetch_stocktwits_messages` (StockTwits unless
+  an exchange suffix, then Bluesky), `fetch_reddit_posts` (`reddit_api` then
+  `apewisdom.reddit_buzz`), `subreddits_for` (`AU_SUBREDDITS` for `.AX`). Tests
+  patch these names on `sentiment_analyst`. Each calls `coverage.record(source,
+  outcome)`; the adapter binds `StatsCallbackHandler.record_source` with
+  `coverage.recording(...)` around `stream_run`, stored as `social:<source>` in
+  `usage.data_coverage`.
+- `vendors/reddit_api.py`: OAuth app-only token (`REDDIT_CLIENT_ID/SECRET`) →
+  `oauth.reddit.com/r/a+b/search`; without keys upstream's RSS reader once, no
+  retry, a refusal remembered 30 min. `vendors/bluesky.py`: `api.bsky.app`
+  `searchPosts` with `since`/`until` (point-in-time), cashtag for US, quoted
+  company name elsewhere, digests and hashtag walls dropped, two posts an
+  author. `vendors/apewisdom.py`: 24-hour mention table, cached 30 min, live only.
+- `agents/signaldesk_tools.py`: `get_company_filings` (`vendors/sec_filings.py`:
+  EDGAR submissions, 120 days by filing date, 8-K items named, Form 4/144
+  counts, EX-99.1 excerpt of an earnings 8-K filed ≤45 days before),
+  `get_fund_profile` (`vendors/yahoo/funds.py`; `NOT_A_FUND` for a company),
+  `get_crypto_profile` (`vendors/crypto_market.py`: CoinGecko row and global,
+  alternative.me Fear & Greed with history, Bybit→OKX→Binance funding;
+  `NOT_CRYPTO` otherwise). All on the fundamentals analyst's `TOOLS`.
+- `vendors/google_news.py`: `is_quote_page` filter; `article_summaries` (Finnhub
+  with a key, Yahoo's feed) kept to the window and to articles naming the company.
+- `vendors/finnhub.py`: `get_news`, `get_insider_transactions` (by filing date);
+  in the router; in the `news_data` chain only with `FINNHUB_API_KEY`
+  (`default_config.news_vendor_chain()`, recomputed per run by the adapter).
+- `dataflows/health.py`: `check_sources(ticker, as_of, config)` → every source's
+  status (`ok/empty/withheld/unavailable/error/not_configured/not_applicable`),
+  seconds, characters, detail; `key_status()`. API: `GET /api/config/data-sources`,
+  `GET /api/config/data-sources/check?ticker=&as_of=`. CLI: `tradingagents sources`.
+- `tradingagents/screener/`: `universe.py` (`UNIVERSES`, `members`, `REFERENCE`
+  for custom lists, curated `US_ETFS`/`ASX_ETFS`), `engine.py` (`price_factors`,
+  `percentile_ranks`, `market_regime`, `run_screen(universe, horizon, tickers,
+  top, as_of, progress)`; gates: 130 bars, dollar volume, price, pinned ATR
+  < 0.6% for swing; past `as_of` → forward returns + `_validation`),
+  `research.py` (`evidence_pack`, `ScreenResearch`/`Pick`, `research_shortlist`).
+  Yahoo bulk reads: `vendors/yahoo/screen.py` (`equity_universe` via `yf.screen`,
+  `daily_bars` via `yf.download` in batches of 100, `profiles` cached a day).
+- Console: `Screen` table (`params`, `progress`, `result`, `research`,
+  `research_status`), `services/screens.py` (`ScreenService`, two worker
+  threads, `recover_interrupted`), `api/screens.py` (`GET /catalog`, `POST ""`,
+  `GET ""`, `GET /{id}` with `analyses` = latest run per candidate,
+  `POST /{id}/research`, `DELETE /{id}`). Adapter: `screen_catalog`,
+  `run_market_screen`, `research_screen` (deep tier via `_console_tier_client`),
+  `check_data_sources`, `data_source_keys`, `_jsonable_tree`.
+- Frontend: `Screener.tsx` (`ScreenerView` form + history, `ScreenView` regime
+  banner, outcome table, `ResearchPanel`, shortlist with `CandidateDetail`),
+  `DataSources.tsx` (`DataSourcesCard` in Settings, `DataCheckForm` under the
+  ticker on the analysis form). `LaunchIntent.assetType` carries crypto.
+
 ## 7. Frontend (`frontend/src`)
 
 - `App.tsx` — shell + navigation (`View` union), `Dashboard`, `NewAnalysis`,

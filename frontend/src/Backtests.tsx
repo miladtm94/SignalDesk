@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, CalendarRange, ChartLine, CircleSto
 import { api, BacktestCell, BacktestDetail, BacktestPayload, BacktestSummary, ProviderResponse } from "./api";
 import { estimateRunCost, loadModelDefaults, ModelFields, ModelSetup, Prices } from "./ModelSetup";
 import { PortfolioPicker } from "./Holdings";
+import { rememberedStrategy, StrategyPicker } from "./Signal";
 import { analystOptions, EmptyState, formatDate, formatPercent, localISODate, formatShortDate, formatSignedPercent, formatTimestamp, FormHeading, isPlanBilled, LanguageField, LoadingRows, Metric, OfflineNotice, PageHeader, providerName, ratingTone, Status, Stepper } from "./shared";
 
 const ACTIVE = new Set(["queued", "running", "stopping", "settling"]);
@@ -64,7 +65,7 @@ export function NewBacktest({ onLaunched, onSettings, onHoldings }: { onLaunched
   const [models, setModels] = useState<ModelFields>({ llm_provider: "", quick_think_llm: "", deep_think_llm: "", google_thinking_level: null, openai_reasoning_effort: null, anthropic_effort: null });
   const [quickCustom, setQuickCustom] = useState(""), [deepCustom, setDeepCustom] = useState(""), [error, setError] = useState(""), [launching, setLaunching] = useState(false);
   const [tickers, setTickers] = useState<string[]>(["NVDA"]), [tickerInput, setTickerInput] = useState(""), [startDate, setStartDate] = useState(isoDay(-66)), [endDate, setEndDate] = useState(isoDay(-10)), [every, setEvery] = useState(7);
-  const [analysts, setAnalysts] = useState<string[]>(["market", "news"]), [debateRounds, setDebateRounds] = useState(1), [riskRounds, setRiskRounds] = useState(1), [language, setLanguage] = useState("English"), [name, setName] = useState(""), [usePortfolio, setUsePortfolio] = useState(false);
+  const [analysts, setAnalysts] = useState<string[]>(["market", "news"]), [debateRounds, setDebateRounds] = useState(1), [riskRounds, setRiskRounds] = useState(1), [language, setLanguage] = useState("English"), [name, setName] = useState(""), [usePortfolio, setUsePortfolio] = useState(false), [strategy, setStrategy] = useState(rememberedStrategy);
   const [grid, setGrid] = useState<{ dates: string[]; cells: number; max_cells: number } | null>(null), [gridError, setGridError] = useState("");
   useEffect(() => { loadModelDefaults().then((defaults) => { setConfig(defaults.config); setPrices(defaults.prices); setSavedModels(defaults.savedModels); if (defaults.fields) setModels(defaults.fields); setLanguage(defaults.prefs.output_language); }).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
@@ -78,7 +79,7 @@ export function NewBacktest({ onLaunched, onSettings, onHoldings }: { onLaunched
   const tooMany = grid ? cells > grid.max_cells : false;
   const launch = async () => {
     setError(""); setLaunching(true);
-    const payload: BacktestPayload = { ...models, quick_think_llm: models.quick_think_llm === "custom" ? quickCustom : models.quick_think_llm, deep_think_llm: models.deep_think_llm === "custom" ? deepCustom : models.deep_think_llm, name: name.trim() || null, tickers, start_date: startDate, end_date: endDate, every_n_days: every, asset_type: tickers.every((item) => /-USD[T]?$/.test(item)) ? "crypto" : "stock", selected_analysts: analysts, temperature: null, max_debate_rounds: debateRounds, max_risk_discuss_rounds: riskRounds, output_language: language, use_portfolio: usePortfolio };
+    const payload: BacktestPayload = { ...models, quick_think_llm: models.quick_think_llm === "custom" ? quickCustom : models.quick_think_llm, deep_think_llm: models.deep_think_llm === "custom" ? deepCustom : models.deep_think_llm, name: name.trim() || null, tickers, start_date: startDate, end_date: endDate, every_n_days: every, asset_type: tickers.every((item) => /-USD[T]?$/.test(item)) ? "crypto" : "stock", selected_analysts: analysts, temperature: null, max_debate_rounds: debateRounds, max_risk_discuss_rounds: riskRounds, output_language: language, use_portfolio: usePortfolio, ...strategy };
     try { const result = await api.createBacktest(payload); onLaunched(result.backtest_id); } catch (e) { setError(e instanceof Error ? e.message : "The backtest could not be launched"); } finally { setLaunching(false); }
   };
   const ready = !!config?.providers.some((item) => item.id === models.llm_provider && item.configured);
@@ -93,7 +94,9 @@ export function NewBacktest({ onLaunched, onSettings, onHoldings }: { onLaunched
     <ModelSetup config={config} value={models} savedModels={savedModels} quickCustom={quickCustom} deepCustom={deepCustom} onQuickCustom={setQuickCustom} onDeepCustom={setDeepCustom} onChange={setModels} onSettings={onSettings} />
     <div className="divider" /><FormHeading step="04" title="Portfolio context" hint="Held constant across the grid" />
     <PortfolioPicker ticker={tickers[0] ?? ""} value={usePortfolio} onChange={setUsePortfolio} onHoldings={onHoldings} backtest />
-    <div className="divider" /><FormHeading step="05" title="Depth & labelling" />
+    <div className="divider" /><FormHeading step="05" title="Strategy & horizon" hint={strategy.strategy ? `Each cell is scored over ${strategy.strategy === "swing" ? "20" : strategy.strategy === "position" ? "60" : "250"} sessions` : "Scored over 5 sessions, upstream's default"} />
+    <StrategyPicker value={strategy.strategy} allowShort={strategy.allow_short} onChange={setStrategy} />
+    <div className="divider" /><FormHeading step="06" title="Depth & labelling" />
     <div className="advanced-grid"><Stepper label="Research debate rounds" value={debateRounds} onChange={setDebateRounds} /><Stepper label="Risk debate rounds" value={riskRounds} onChange={setRiskRounds} /><LanguageField value={language} options={config?.output_languages ?? []} onChange={setLanguage} /><label><span>Name (optional)</span><input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Megacap momentum, summer" /></label></div>
   </div><aside className="estimate-card">
     <div className="estimate-icon"><Gauge size={22} /></div><span className="eyebrow">{planBilled ? "PLAN USAGE" : "ROUGH SWEEP ESTIMATE"}</span>

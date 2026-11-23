@@ -7,6 +7,10 @@ prompt, so the model reports on data it was given rather than inventing posts:
   2. StockTwits messages: the cashtag stream, with Bullish/Bearish tags
   3. Reddit posts: r/wallstreetbets, r/stocks, r/investing, or crypto communities for a crypto pair
 
+SignalDesk serves 2 and 3 through ``dataflows.social``: Bluesky posts follow
+StockTwits and Reddit mention counts follow the posts, and an ASX listing is
+searched in the Australian subreddits.
+
 Each source is trimmed to the analysis window. With a TypeSafe key, the social
 posts are screened by Jev first (see post_screen). These feeds serve recent items
 and are not archived, so a historical run's sentiment inputs are not
@@ -31,13 +35,16 @@ from tradingagents.agents.structured import (
     invoke_structured_or_freetext,
 )
 from tradingagents.agents.tools import get_news
-from tradingagents.dataflows.vendors.reddit import (
-    CRYPTO_SUBREDDITS,
-    DEFAULT_SUBREDDITS,
+
+# SignalDesk's fetchers keep upstream's names and signatures: StockTwits with
+# Bluesky after it, Reddit (its public feed, often refused) with mention counts after it.
+from tradingagents.dataflows.social import (
+    AU_SUBREDDITS,
     fetch_reddit_posts,
+    fetch_stocktwits_messages,
     subreddits_for,
 )
-from tradingagents.dataflows.vendors.stocktwits import fetch_stocktwits_messages
+from tradingagents.dataflows.vendors.reddit import CRYPTO_SUBREDDITS, DEFAULT_SUBREDDITS
 
 
 def _seven_days_back(trade_date: str) -> str:
@@ -140,6 +147,8 @@ def _build_system_message(
     """Assemble the sentiment-analyst system message with structured data blocks."""
     if subreddits == DEFAULT_SUBREDDITS:
         character = "r/wallstreetbets is often contrarian/exuberant; r/stocks more measured; r/investing longer-term"
+    elif subreddits == AU_SUBREDDITS:
+        character = "r/ASX_Bets is speculative and momentum-driven; r/AusFinance is measured and long-term; r/ASX is general"
     elif len(subreddits) > len(CRYPTO_SUBREDDITS):
         character = f"r/{subreddits[0]} leans toward the coin's holders; r/CryptoCurrency and r/CryptoMarkets are broader"
     else:
@@ -156,14 +165,14 @@ Institutional framing. Fact-driven, slower-moving signal.
 <end_of_news>
 
 ### StockTwits messages — retail-trader social platform indexed by cashtag
-Fast-moving signal. Each message carries a user-labeled sentiment tag (Bullish / Bearish / no-label) plus the message body.
+Fast-moving signal. Each message carries a user-labeled sentiment tag (Bullish / Bearish / no-label) plus the message body. Where the block also lists Bluesky posts, those carry likes, reposts and replies instead of a tag: weigh a post by how many people engaged with it.
 
 <start_of_stocktwits>
 {stocktwits_block}
 <end_of_stocktwits>
 
 ### Reddit posts — {", ".join(f"r/{sub}" for sub in subreddits)} (past 7 days)
-Community discussion, without vote or comment counts. Subreddit character matters ({character}).
+Community discussion; a post shows its score and comment count only where the block says its source carries them. Subreddit character matters ({character}). The block may end with Reddit mention counts: how often the ticker was mentioned across the investing subreddits in the last 24 hours and a day earlier, which measures attention and its direction, not opinion.
 
 <start_of_reddit>
 {reddit_block}
@@ -175,7 +184,7 @@ Community discussion, without vote or comment counts. Subreddit character matter
 
 2. **Look for cross-source divergences.** If news framing is bearish but StockTwits is overwhelmingly bullish, that mismatch is itself a signal — it can mean retail is leaning into a thesis the news flow hasn't caught up to (or vice versa, that retail is chasing while institutions are cautious).
 
-3. **Read Reddit posts for substance.** The feed carries no vote or comment counts, so judge a post by its body excerpt, not its title alone, and do not infer engagement.
+3. **Read Reddit posts for substance.** Judge a post by its body excerpt, not its title alone, and infer engagement only from counts the block shows. A jump in mention counts with no news behind it is attention, which often marks a crowded trade rather than a reason to buy.
 
 4. **Distinguish opinion from event.** A news headline ("Nvidia announces $500M Corning deal") is an event; a StockTwits post ("buying NVDA, this is going to moon") is opinion. Both are inputs but should be weighted differently in your conclusions.
 

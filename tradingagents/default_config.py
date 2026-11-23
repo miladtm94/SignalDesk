@@ -25,6 +25,7 @@ _ENV_OVERRIDES = {
     "TRADINGAGENTS_TEMPERATURE":          "temperature",
     "TRADINGAGENTS_LLM_MAX_RETRIES":      "llm_max_retries",
     "TRADINGAGENTS_MAX_TOKENS":           "max_tokens",
+    "TRADINGAGENTS_LIVE_DATA_GRACE_DAYS": "live_data_grace_days",
     # Provider-specific reasoning/thinking knobs (None = each provider's own
     # default). Settable here for non-interactive runs; the CLI also offers an
     # interactive choice, which is skipped when the matching var is set.
@@ -32,6 +33,15 @@ _ENV_OVERRIDES = {
     "TRADINGAGENTS_OPENAI_REASONING_EFFORT": "openai_reasoning_effort",
     "TRADINGAGENTS_ANTHROPIC_EFFORT":        "anthropic_effort",
 }
+
+
+def news_vendor_chain() -> str:
+    """The news vendors in order, as the environment stands now.
+
+    Finnhub is listed only with a key: a vendor without one is skipped with a
+    warning on every call, which a keyless install should not see.
+    """
+    return "google_news,finnhub,yfinance" if os.getenv("FINNHUB_API_KEY", "").strip() else "google_news,yfinance"
 
 
 _BOOL_TRUE = ("true", "1", "yes", "on")
@@ -150,6 +160,13 @@ def build_default_config() -> dict:
             "ECB Bank of England BOJ central bank policy",
             "oil commodities supply chain energy",
         ],
+        # Days back from today a run may be dated and still read today's snapshots
+        # (company profile, statements without filing dates, insider trades,
+        # consensus, prediction markets). 0 withholds them from every past date,
+        # which a backtest needs; SignalDesk sets 4 for an analysis launched by
+        # hand, so the last session can be analysed from another time zone or
+        # over a long weekend.
+        "live_data_grace_days": 0,
         # Data vendor configuration
         # Category-level configuration (default for all tools in category).
         # The configured value is the exact vendor chain — requests are NOT silently
@@ -164,7 +181,9 @@ def build_default_config() -> dict:
         "fundamental_data": "sec_edgar,yfinance,stockanalysis",  # Options: sec_edgar, alpha_vantage, yfinance, stockanalysis
             # Google News search serves any date window (Yahoo's feed holds only
             # recent items, so a past run found no news); Yahoo if Google is down.
-            "news_data": "google_news,yfinance",  # Options: google_news, alpha_vantage, yfinance
+            # Finnhub (FINNHUB_API_KEY) serves insider trades by filing date and
+            # news with summaries; it joins the chain only when its key is set.
+            "news_data": news_vendor_chain(),  # Options: google_news, finnhub, alpha_vantage, yfinance
             "macro_data": "fred",                # Options: fred (needs FRED_API_KEY)
             "prediction_markets": "polymarket",  # Options: polymarket (keyless)
         },

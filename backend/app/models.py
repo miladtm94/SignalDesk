@@ -236,3 +236,25 @@ class BacktestCell(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     backtest: Mapped[Backtest] = relationship(back_populates="cells")
+
+
+class Screen(Base):
+    """A universe ranked for a horizon, and the model's triage of its shortlist."""
+
+    __tablename__ = "screens"
+    __table_args__ = (Index("idx_screens_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    universe: Mapped[str] = mapped_column(String(40))
+    horizon: Mapped[str] = mapped_column(String(20))
+    # tickers (custom lists), top, as_of, and the research request.
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    research: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    research_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    research_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

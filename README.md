@@ -90,6 +90,8 @@ reproducible research outputs.
 | Claude subscription | Run the whole desk on your own Claude Pro or Max plan through your local Claude Code, with no API key; the CLI, Python and SignalDesk all support it. |
 | Decision backtests | Launch a grid of tickers and dates from the browser, follow each cell live, stop and resume the sweep, and read hit rates and alpha by rating, per ticker and per cell. |
 | Holdings | Keep your current book (positions, average prices, cash) and have the trader, risk analysts and portfolio manager decide against it, with the exact book recorded on each run. |
+| Screener | Rank a whole market (US and ASX stocks and ETFs, crypto, or your own list) for a swing or a long-term horizon from prices and fundamentals alone, read the market's regime, then have one model call triage the shortlist before any full analysis is spent on it. A past-dated screen shows what its picks did next. |
+| Data that fits the instrument | SEC filings and earnings releases for US companies, fund profiles for ETFs, supply and positioning for crypto, news with article summaries, and social reads that work for ASX listings; a check that asks every source for a ticker and shows what each returned. |
 
 ### Configure a research run
 

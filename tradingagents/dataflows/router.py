@@ -17,6 +17,10 @@ from tradingagents.dataflows.vendors.alpha_vantage import (
     get_news as get_alpha_vantage_news,
     get_stock as get_alpha_vantage_stock,
 )
+from tradingagents.dataflows.vendors.finnhub import (
+    get_insider_transactions as get_finnhub_insider_transactions,
+    get_news as get_finnhub_news,
+)
 from tradingagents.dataflows.vendors.fred import get_macro_data as get_fred_macro_data
 from tradingagents.dataflows.vendors.google_news import get_global_news_google, get_news_google
 from tradingagents.dataflows.vendors.polymarket import (
@@ -141,6 +145,7 @@ VENDOR_METHODS = {
         "alpha_vantage": get_alpha_vantage_news,
         "yfinance": get_news_yfinance,
         "google_news": get_news_google,
+        "finnhub": get_finnhub_news,
     },
     "get_global_news": {
         "yfinance": get_global_news_yfinance,
@@ -149,6 +154,7 @@ VENDOR_METHODS = {
     },
     "get_insider_transactions": {
         "alpha_vantage": get_alpha_vantage_insider_transactions,
+        "finnhub": get_finnhub_insider_transactions,
         "yfinance": get_yfinance_insider_transactions,
     },
     # macro_data

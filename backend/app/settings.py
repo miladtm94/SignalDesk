@@ -48,5 +48,11 @@ LLM_MAX_RETRIES = max(1, int(os.getenv("TRADING_CONSOLE_LLM_MAX_RETRIES", "1") o
 RUN_HEARTBEAT_SECONDS = max(
     5.0, float(os.getenv("TRADING_CONSOLE_HEARTBEAT_SECONDS", "15") or 15)
 )
+# How many days back an analysis launched by hand may be dated and still read
+# today's fundamentals, consensus, insider trades and prediction markets. Picking
+# the last US session from Australia, or analysing over a long weekend, dates a
+# run one to four days back; without this it was treated as a backtest and
+# decided on prices alone. Backtest cells always use 0 (strict point-in-time).
+LIVE_DATA_GRACE_DAYS = max(0, int(os.getenv("TRADING_CONSOLE_LIVE_DATA_GRACE_DAYS", "4") or 0))
 # Every backtest cell is a complete multi-agent run; keep accidental sweeps small.
 BACKTEST_MAX_CELLS = max(1, int(os.getenv("TRADING_CONSOLE_BACKTEST_MAX_CELLS", "60") or 60))

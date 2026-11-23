@@ -1,4 +1,4 @@
-# Known issues, open questions and next improvements (as of 2026-11-09)
+# Known issues, open questions and next improvements (as of 2026-11-16)
 
 Verify an item still applies before acting on it; strike it here when fixed.
 
@@ -46,14 +46,13 @@ Verify an item still applies before acting on it; strike it here when fixed.
     `yahoo/common.hide_yfinance_inplace_deprecations()`. Remove it after a yfinance
     release that stops using `inplace` (check `pip index versions yfinance`).
 
-14. **News is headlines only.** Google News RSS gives title, source and date, not
-    the article; Yahoo summaries arrive only when Google is down (the chain falls
-    back). Google can throttle or block (a server IP more than a home one); the
-    vendor retries 429/5xx and raises `VendorUnavailableError` so Yahoo serves.
-    Alpha Vantage `NEWS_SENTIMENT` (key, 25 calls/day free) also takes a window:
-    add it to the chain for summaries if the key is paid.
-15. **No social feed for a past date.** StockTwits and Reddit serve recent posts
-    only, so historical runs and backtest cells have news but no social data.
+14. ~~News is headlines only~~ — since 2026-11-16 `article_summaries` adds what
+    the window's articles say (Yahoo's feed; Finnhub with a key). Still no full
+    article text. Alpha Vantage `NEWS_SENTIMENT` is a premium endpoint on the
+    user's key (checked 2026-11-16), so it is not used.
+15. **Social data for a past date is Bluesky only.** StockTwits, Reddit and
+    ApeWisdom serve recent items; Bluesky search takes `since`/`until`, so
+    historical runs and backtest cells get its posts and nothing else social.
 16. **Run-to-run variation on a plan.** Claude Code takes no temperature, so the
     same date can still rate differently; data inputs are now stable (cached past
     news, fixed snapshot). Data coverage counts the tool calls only: the
@@ -88,12 +87,59 @@ Verify an item still applies before acting on it; strike it here when fixed.
     the evaluation script in the 2026-11-09 session computed) would score them
     on their own horizon.
 
+22. ~~Reddit needs a key~~ — Reddit answered the user's application (2026-11-23):
+    it no longer accepts public Data API requests and registers apps only on its
+    Developer Platform (Devvit apps run inside Reddit, they do not read it from
+    outside). The OAuth route was removed; posts come only when the anonymous
+    feed answers (403 from this network), and ApeWisdom's mention counts plus
+    Bluesky carry the social read. A licensed Reddit feed would be the only way
+    back to post text.
+23. **ASX announcements are not read.** ASX's website terms forbid "any spider,
+    screen scraper, robot" (terms updated 25 May 2026); its Markit Digital
+    endpoints answer without a key and are deliberately unused. An ASX company's
+    price-sensitive announcements reach a run only through news. A licensed feed
+    (ASX ComNews, Morningstar, EODHD) would be the way in.
+24. **Crypto beyond the majors.** Yahoo spells many coins with a numeric suffix
+    (`SUI20947-USD`), so `<SYM>-USD` finds no prices for about a third of the top
+    50; the screener leaves those out and says so, and drops a symbol whose
+    Yahoo price is far from CoinGecko's (another coin with the same ticker).
+    Upstream's `_CRYPTO_BASES` also lists only 11 coins for symbol clean-up.
+25. **The screener's limits.** The universe is today's listings (survivorship in
+    past-dated checks); fundamentals have no history, so a past long-term screen
+    is price-only; percentiles are across the whole universe, not within a
+    sector, so one hot sector (gold miners on the ASX in Nov 2026) can fill a
+    long-term list; listed investment companies rank as companies; the ETF lists
+    are curated by hand in `universe.py`. One past date is one sample: nothing
+    yet runs the validation over many dates.
+26. **Gemini's free tier** allows 15 requests a minute per model; four analysts
+    in parallel exceed it and the run fails with RESOURCE_EXHAUSTED. Not a data
+    problem. The console's default of one retry makes it fatal; a per-provider
+    request pacer would fix it.
+27. **Docker's clock is UTC.** Before late morning in Australia a run dated
+    "today" is refused as in the future unless `.env` sets `TZ`. Documented;
+    the compose file does not set it.
+
+28. **Calibration (2026-11-23).** The first track record over the Docker console's
+    50 runs (26 Aug–23 Nov 2026, mostly Opus, one falling market): directional
+    hit rate 39–45% at 5/10/20/40 sessions with backtest cells included; bullish
+    calls averaged −2.8% alpha at 5 sessions; 16 of 23 bearish calls were on
+    names not held (now handled by the strategy block and "Your move"); the
+    PM never rated Buy; UBER on the same date and book came out Overweight and
+    Hold. "High conviction" (views agree) was right 35% at 5 sessions: agreement
+    is not accuracy. The signal weights are a display convention, not fitted.
+    Fitting them needs a larger sample: run position-strategy backtests over
+    many tickers and compare signal buckets with the Track record.
+
 ## Ranked ideas
 
 | # | Idea | Why it matters | Sketch |
 | --- | --- | --- | --- |
-| 0 | **Earnings releases and point-in-time valuation** | A run between an earnings release and its 10-Q misses the quarter; past runs have no P/E. | SEC 8-K Item 2.02 + EX-99.1 excerpt as a fundamentals tool; P/E from EDGAR shares × the as-of close and TTM EPS as filed. |
-| 1 | **Outcomes for live runs** (chart part done: outcome since the analysis) | The history shows ratings but never whether they were right. | The live memory log already settles past decisions (alpha vs benchmark). Read it in the adapter (`backtest_outcomes` works on any log), join on ticker+date, show realized alpha/hit in the run table and run view; add a "Settle past decisions" action (`settle_all_pending`). |
+| 0 | **Point-in-time valuation** (the earnings-release half is done: `get_company_filings`) | Past runs have no P/E. | P/E from EDGAR shares × the as-of close and TTM EPS as filed. |
+| 0a | **Walk-forward validation of the screen** | One past date says little about whether the ranking has an edge. | Run `run_screen(as_of=…)` over 12–24 month-ends per universe, pool the 21/63-session edge and hit rate, show it on the Screener page; add the weekly stance's hit rate (issue 20). |
+| 0b | **Sector-neutral ranks and a sector cap** | One sector can fill a long-term shortlist. | Percentile within sector for quality/value (sector is in the profile), or cap names per sector in the top N. |
+| 0c | **Analyse the shortlist in one action** | Each candidate is launched by hand. | Needs the run queue (idea 3): "Analyze the Research-now picks" queues them one at a time. |
+| 0d | **Scheduled screens** | A weekly screen is the natural rhythm for a swing trader. | A cron-like setting that runs a saved screen and marks new entrants since the last one. |
+| 1 | ~~**Outcomes for live runs**~~ — the Track record (Overview) scores every run at 5/20/60 sessions. Left: a calibration view (hit rate by signal bucket) once there are 100+ calls. | The history shows ratings but never whether they were right. | The live memory log already settles past decisions (alpha vs benchmark). Read it in the adapter (`backtest_outcomes` works on any log), join on ticker+date, show realized alpha/hit in the run table and run view; add a "Settle past decisions" action (`settle_all_pending`). |
 | 2 | **Backtest export and comparison** | Results leave the app only as screenshots. | CSV/Markdown export of cells + scores; a compare view of two sweeps (same tickers, different models/depth). |
 | 3 | **Run queue with a concurrency limit** | Several runs at once on a Pro plan hit its limits faster and contend for Claude Code slots. | Queue launches in the orchestrator, limit per provider, show queue position. |
 | 4 | **Upgrade FastAPI/uvicorn** | Removes the Starlette pin trap (issue 4). | Bump pins, run console suite and a live smoke. |

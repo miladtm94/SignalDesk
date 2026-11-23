@@ -50,7 +50,9 @@ class DataflowsConfigIsolationTests(unittest.TestCase):
         self.assertEqual(fresh["data_vendors"]["core_stock_apis"], "alpha_vantage")
         self.assertEqual(fresh["data_vendors"]["technical_indicators"], "yfinance")
         self.assertEqual(fresh["data_vendors"]["fundamental_data"], "sec_edgar,yfinance,stockanalysis")
-        self.assertEqual(fresh["data_vendors"]["news_data"], "google_news,yfinance")
+        # Finnhub joins the chain when the developer's environment holds its key.
+        self.assertEqual(fresh["data_vendors"]["news_data"], default_config.news_vendor_chain())
+        self.assertIn(default_config.news_vendor_chain(), ("google_news,yfinance", "google_news,finnhub,yfinance"))
 
     def test_nested_dict_updates_merge_one_level_deep(self):
         set_config({"tool_vendors": {"get_stock_data": "alpha_vantage"}})

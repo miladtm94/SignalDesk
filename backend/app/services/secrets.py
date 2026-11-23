@@ -26,6 +26,11 @@ EXTRA_SECRET_NAMES = {
     # Interactive Brokers' Flex Web Service, read-only: Holdings > Sync from IBKR.
     "IBKR_FLEX_TOKEN",
     "IBKR_FLEX_QUERY_ID",
+    # Optional data sources (Settings > Data sources): Finnhub for news summaries
+    # and insider filing dates, and the name and address SEC EDGAR asks its
+    # callers to send. (Reddit closed its Data API to new apps in 2026.)
+    "FINNHUB_API_KEY",
+    "SEC_EDGAR_USER_AGENT",
 }
 
 

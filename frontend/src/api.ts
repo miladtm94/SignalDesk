@@ -104,6 +104,42 @@ export type RunSummary = {
   usage: Usage | null;
   used_portfolio: boolean;
   backtest_id: string | null;
+  signal: RunSignal | null;
+  strategy: Strategy | null;
+};
+
+export type Strategy = "swing" | "position" | "long_term";
+export type SignalFactor = { key: string; label: string; value: number; reading: string; weight: number };
+export type SignalMove = { tone: "positive" | "neutral" | "negative"; headline: string; detail: string };
+/** The run's views on one -100..100 gauge, read from its reports, and the move it means for the book. */
+export type RunSignal = {
+  score: number;
+  zone: string;
+  rating_equivalent: string;
+  conviction: "High" | "Medium" | "Low";
+  agree: number;
+  sided: number;
+  factors: SignalFactor[];
+  move: SignalMove | null;
+  strategy: Strategy | null;
+  horizon?: string | null;
+};
+
+export type CallOutcome = { raw: number; alpha: number | null; until: string } | null;
+export type TrackCall = {
+  run_id: string; ticker: string; trade_date: string; asset_type: string; rating: string; direction: number;
+  held: number | null; backtest: boolean; strategy: Strategy | null; signal: number | null; conviction: string | null;
+  move: string | null; benchmark: string | null; model: string; outcomes: Record<string, CallOutcome>;
+  strategy_sessions: number | null; since: CallOutcome;
+};
+export type HorizonScore = {
+  sessions: number; scored: number; hits: number; hit_rate: number | null; bullish: number; bullish_alpha: number | null;
+  bullish_raw: number | null; bearish: number; bearish_alpha: number | null; bearish_raw: number | null; holds: number;
+  hold_alpha: number | null; high_conviction: number; high_conviction_hit_rate: number | null; pending: number;
+};
+export type TrackRecordData = {
+  calls: TrackCall[]; horizons: HorizonScore[]; ratings: Record<string, number>; bearish_on_unheld: number; bearish: number;
+  disagreeing_repeats: { ticker: string; trade_date: string; ratings: string[] }[]; missing_prices: string[]; as_of: string | null;
 };
 
 export type RunSection = {
@@ -335,6 +371,8 @@ export type RunPayload = {
   openai_reasoning_effort: string | null;
   anthropic_effort: string | null;
   use_portfolio: boolean;
+  strategy: Strategy | null;
+  allow_short: boolean;
 };
 
 // currency: what the average price is in (USD for NVDA, AUD for NXT.AX); the book's own currency labels the cash.
@@ -412,6 +450,53 @@ export type BacktestPayload = Omit<RunPayload, "ticker" | "trade_date" | "checkp
   every_n_days: number;
 };
 
+// --- screens: a universe ranked for a horizon, and the model's triage of its shortlist ---
+export type ScreenUniverse = { id: string; label: string; market: string; kind: string; description: string; benchmark: string };
+export type ScreenHorizon = { id: "swing" | "invest"; label: string; holding: string; weights: Record<string, number> };
+export type ScreenCatalog = { universes: ScreenUniverse[]; horizons: ScreenHorizon[]; research_max: number };
+export type ScreenStructure = {
+  stance: string; label: string; new_money: string; trend: string; monthly_trend: string; rsi: number | null;
+  buy_zone: [number, number] | null; target: [number, number] | null; invalidation: number | null; trigger: number | null; reward_risk: number | null;
+};
+export type ScreenCandidate = {
+  rank: number; symbol: string; kind: "stock" | "etf" | "crypto"; market: string; name: string; sector: string | null; industry: string | null;
+  currency: string | null; market_cap: number | null; price: number; score: number;
+  components: Record<string, number | null>; metrics: Record<string, number | boolean | null>;
+  structure: ScreenStructure | null; next_earnings: string | null; flags: string[]; reasons: string[]; forward?: Record<string, number | null>;
+  signal?: RunSignal;
+};
+export type ScreenRegime = {
+  state: "risk_on" | "risk_off" | "mixed" | "unknown"; text: string; benchmark: string; benchmark_above_200: boolean | null;
+  benchmark_ret_3m: number | null; benchmark_from_high: number | null; breadth_above_200: number | null; breadth_above_50: number | null;
+  near_highs: number; near_lows: number; measured: number;
+};
+export type ScreenOutcome = { sessions: number; picks: number; universe: number; picks_mean: number; picks_median: number; universe_median: number; universe_mean: number; picks_positive: number; picks_beating_median: number };
+export type ScreenResult = {
+  universe: string; universe_label: string; horizon: string; horizon_label: string; holding: string; as_of: string; past: boolean;
+  screened: number; members: number; top: number; weights: Record<string, number>; component_labels: Record<string, string>;
+  regime: ScreenRegime; candidates: ScreenCandidate[]; validation: Record<string, ScreenOutcome> | null; notes: string[];
+};
+export type ScreenPick = { ticker: string; verdict: "Research now" | "Watchlist" | "Pass"; conviction: number; thesis: string; catalysts: string; risks: string; plan: string };
+export type ScreenResearch = { markdown: string; picks: ScreenPick[] | null; symbols: string[]; model?: string; provider?: string; completed_at?: string; usage?: { llm_calls: number; tokens_in: number; tokens_out: number; api_equivalent_usd: number } };
+export type ResearchModel = { llm_provider: string; deep_think_llm: string; quick_think_llm?: string | null; output_language?: string; google_thinking_level?: string | null; openai_reasoning_effort?: string | null; anthropic_effort?: string | null; count: number };
+export type ScreenSummary = {
+  id: string; universe: string; universe_label: string; horizon: "swing" | "invest";
+  params: { tickers?: string[]; top?: number; as_of?: string | null; research?: ResearchModel | null };
+  status: "queued" | "running" | "completed" | "failed"; progress: { stage: string; done: number; total: number } | null;
+  research_status: "queued" | "running" | "completed" | "failed" | null; error_message: string | null; research_error: string | null;
+  created_at: string; completed_at: string | null; as_of: string | null; screened: number | null; regime: ScreenRegime["state"] | null; leaders: string[];
+};
+export type ScreenAnalysis = { run_id: string; trade_date: string; status: string; rating: string | null };
+export type ScreenDetail = ScreenSummary & { result: ScreenResult | null; research: ScreenResearch | null; analyses: Record<string, ScreenAnalysis> };
+export type ScreenPayload = { universe: string; horizon: string; tickers: string[]; top: number; as_of: string | null; research: ResearchModel | null };
+
+// --- data sources: what each one answered for a ticker, and the optional keys ---
+export type DataSourceStatus = "ok" | "empty" | "withheld" | "unavailable" | "error" | "not_configured" | "not_applicable";
+export type DataSourceRow = { id: string; group: string; label: string; status: DataSourceStatus; seconds: number; chars: number; detail: string };
+export type DataKey = { env: string[]; name: string; unlocks: string; how: string; configured: boolean };
+export type DataCheck = { ticker: string; kind: string; as_of: string; working: number; applicable: number; sources: DataSourceRow[]; keys: DataKey[] };
+export type WatchlistItem = { ticker: string; notes: string; added_at: string };
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -445,6 +530,7 @@ export const api = {
   runs: (query = "") => request<RunSummary[]>(`/api/runs${query ? `?${query}` : ""}`),
   run: (id: string) => request<RunDetail>(`/api/runs/${id}`),
   chart: (id: string) => request<RunChart>(`/api/runs/${id}/chart`),
+  trackRecord: (includeBacktests = false) => request<TrackRecordData>(`/api/track-record${includeBacktests ? "?include_backtests=true" : ""}`),
   createRun: (payload: RunPayload) => request<{ run_id: string; status: string; estimated_cost_usd: number }>("/api/runs", { method: "POST", body: JSON.stringify(payload) }),
   deleteRun: (id: string) => request<void>(`/api/runs/${id}`, { method: "DELETE" }),
   star: (id: string, starred: boolean) => request<RunSummary>(`/api/runs/${id}`, { method: "PATCH", body: JSON.stringify({ starred }) }),
@@ -465,6 +551,17 @@ export const api = {
   resumeBacktest: (id: string) => request<BacktestSummary>(`/api/backtests/${id}/resume`, { method: "POST" }),
   settleBacktest: (id: string) => request<BacktestSummary>(`/api/backtests/${id}/settle`, { method: "POST" }),
   deleteBacktest: (id: string) => request<void>(`/api/backtests/${id}`, { method: "DELETE" }),
+  screenCatalog: () => request<ScreenCatalog>("/api/screens/catalog"),
+  screens: () => request<ScreenSummary[]>("/api/screens"),
+  screen: (id: string) => request<ScreenDetail>(`/api/screens/${id}`),
+  createScreen: (payload: ScreenPayload) => request<{ screen_id: string; status: string }>("/api/screens", { method: "POST", body: JSON.stringify(payload) }),
+  researchScreen: (id: string, model: ResearchModel) => request<{ screen_id: string }>(`/api/screens/${id}/research`, { method: "POST", body: JSON.stringify(model) }),
+  deleteScreen: (id: string) => request<void>(`/api/screens/${id}`, { method: "DELETE" }),
+  dataSources: () => request<{ keys: DataKey[] }>("/api/config/data-sources"),
+  checkData: (ticker: string, asOf?: string) => request<DataCheck>(`/api/config/data-sources/check?ticker=${encodeURIComponent(ticker)}${asOf ? `&as_of=${asOf}` : ""}`),
+  watchlist: () => request<WatchlistItem[]>("/api/watchlist"),
+  watch: (ticker: string, notes = "") => request<WatchlistItem>("/api/watchlist", { method: "POST", body: JSON.stringify({ ticker, notes }) }),
+  unwatch: (ticker: string) => request<void>(`/api/watchlist/${encodeURIComponent(ticker)}`, { method: "DELETE" }),
 };
 
 export function streamUrl(runId: string) {

@@ -5,10 +5,13 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from tradingagents.dataflows.date_window import is_historical
+from tradingagents.dataflows.date_window import is_historical, live_window_note
 from tradingagents.dataflows.vendors.yahoo.fundamentals import get_company_profile
 
 logger = logging.getLogger(__name__)
+
+# Yahoo quote types that are funds rather than companies.
+_FUND_TYPES = frozenset({"ETF", "MUTUALFUND"})
 
 
 def get_language_instruction() -> str:
@@ -166,7 +169,15 @@ def build_instrument_context(
             " Treat it as a crypto asset rather than a company, and do not "
             "assume company fundamentals are available."
         )
-    return context
+    elif (identity.get("quote_type") or "").upper() in _FUND_TYPES:
+        # A fund read as a company sends the analysts after statements, earnings
+        # and insider trades that do not exist, and the report comes back empty.
+        context += (
+            " It is an exchange-traded or managed fund, not a company: it has no "
+            "financial statements, earnings or insider trades of its own. Judge it "
+            "on what it holds, what it costs, how it trades and the market it tracks."
+        )
+    return context + live_window_note(trade_date)
 
 
 def get_instrument_context_from_state(state: Mapping[str, Any]) -> str:

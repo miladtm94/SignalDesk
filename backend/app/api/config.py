@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response, status
+from datetime import date
 
+from fastapi import APIRouter, HTTPException, Query, Response, status
+
+from ...adapters.tradingagents_adapter import check_data_sources, data_source_keys
 from ..database import SessionLocal
 from ..models import AppPreference
 from ..schemas import PreferencesWrite, SecretMask, SecretWrite, SignInCode
@@ -62,6 +65,23 @@ def cancel_claude_sign_in():
 @router.get("/vendors")
 def vendors():
     return get_vendor_configuration()
+
+
+@router.get("/data-sources")
+def data_sources():
+    """The optional data keys: what each unlocks, how to get one, and whether it is set."""
+    return {"keys": data_source_keys()}
+
+
+@router.get("/data-sources/check")
+def check_data(ticker: str = Query(min_length=1, max_length=32), as_of: date | None = None):
+    """Ask every data source for one ticker and report what each returned."""
+    symbol = ticker.strip().upper()
+    if any(char.isspace() for char in symbol):
+        raise HTTPException(status_code=400, detail="Give one compact ticker, e.g. NVDA, NXT.AX or BTC-USD.")
+    if as_of and as_of > date.today():
+        raise HTTPException(status_code=400, detail="The date cannot be in the future.")
+    return check_data_sources(symbol, as_of.isoformat() if as_of else None)
 
 
 @router.get("/costs")

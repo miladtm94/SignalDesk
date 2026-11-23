@@ -15,6 +15,9 @@ from tradingagents.dataflows.errors import NoMarketDataError, VendorUnavailableE
 from tradingagents.dataflows.price_structure import build_price_structure
 from tradingagents.dataflows.router import no_data_available, vendor_unavailable
 from tradingagents.dataflows.vendors import stockanalysis
+from tradingagents.dataflows.vendors.crypto_market import get_crypto_profile as crypto_profile
+from tradingagents.dataflows.vendors.sec_filings import get_company_filings as company_filings
+from tradingagents.dataflows.vendors.yahoo.funds import get_fund_profile as fund_profile
 from tradingagents.dataflows.vendors.yahoo.street import (
     get_analyst_coverage as yahoo_analyst_coverage,
 )
@@ -79,3 +82,73 @@ def _stockanalysis_coverage(ticker: str, day: str | None) -> str | None:
         return stockanalysis.get_analyst_coverage(ticker, day)
     except (VendorUnavailableError, NoMarketDataError):
         return None
+
+
+@tool
+def get_fund_profile(
+    ticker: Annotated[str, InjectedState("company_of_interest")],
+    curr_date: Annotated[str, "current date you are trading at, yyyy-mm-dd"],
+    trade_date: Annotated[str, InjectedState("trade_date")] = "",
+) -> str:
+    """What an ETF or managed fund holds, costs and has returned.
+
+    Use this instead of the statement tools when the instrument is a fund: it
+    has no income statement, earnings or insiders. Returns the issuer and
+    category, assets under management, the expense ratio, the distribution
+    yield, the price against net asset value, returns over several periods, the
+    asset mix, the top holdings and how concentrated they are, the sector
+    weights and the portfolio's valuation multiples. For a company it says so.
+    """
+    try:
+        return fund_profile(ticker, as_of(curr_date, trade_date))
+    except VendorUnavailableError as exc:
+        return vendor_unavailable("get_fund_profile", exc)
+    except NoMarketDataError as exc:
+        return no_data_available(exc)
+
+
+@tool
+def get_crypto_profile(
+    ticker: Annotated[str, InjectedState("company_of_interest")],
+    curr_date: Annotated[str, "current date you are trading at, yyyy-mm-dd"],
+    trade_date: Annotated[str, InjectedState("trade_date")] = "",
+) -> str:
+    """What stands in for fundamentals on a crypto asset.
+
+    Returns the market cap and rank, the supply issued against the maximum and
+    how much is still to unlock, volume against market cap, the distance from
+    the all-time high, the whole crypto market's size and Bitcoin's share of
+    it, the perpetual swap's funding rate and open interest (how crowded the
+    trade is), and the Fear & Greed index, which is served as of the analysis
+    date. For a company or a fund it says so.
+    """
+    try:
+        return crypto_profile(ticker, as_of(curr_date, trade_date))
+    except VendorUnavailableError as exc:
+        return vendor_unavailable("get_crypto_profile", exc)
+
+
+@tool
+def get_company_filings(
+    ticker: Annotated[str, InjectedState("company_of_interest")],
+    curr_date: Annotated[str, "current date you are trading at, yyyy-mm-dd"],
+    trade_date: Annotated[str, InjectedState("trade_date")] = "",
+) -> str:
+    """What a US-listed company has filed with the SEC in recent months.
+
+    Returns each 8-K with the events it reports (results, an officer leaving, a
+    material agreement, an impairment, a restatement), quarterly and annual
+    reports, share registrations and offerings, large-holder disclosures and
+    how many insider trades were filed, all dated by filing and served as of
+    the analysis date. Where results were released in the last weeks it quotes
+    the earnings release, which carries the quarter before the statements
+    tools do. A company that does not file with the SEC gets a note saying so.
+    """
+    day = as_of(curr_date, trade_date)
+    try:
+        return company_filings(ticker, day)
+    except VendorUnavailableError as exc:
+        return vendor_unavailable("get_company_filings", exc)
+    except NoMarketDataError:
+        return (f"No SEC filings for {ticker}: it does not file with the US SEC (a non-US listing, a fund "
+                f"or a crypto asset). Its regulatory announcements are not available here; rely on the news tools.")

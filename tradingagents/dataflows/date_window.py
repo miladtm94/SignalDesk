@@ -9,11 +9,15 @@
   present, since a backtest cannot prove it is not from the future (#1126, #1220).
 - ``coverage_gap`` reports a window a feed cannot reach as unavailable, not empty.
 - ``withhold_live_profile`` withholds present-day snapshots from historical runs.
+- ``is_historical`` leaves a run dated inside the live window (``live_data_grace_days``)
+  its snapshots; ``live_window_note`` tells the agents which figures are today's.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+
+from tradingagents.dataflows.config import get_config
 
 
 def to_utc(dt: datetime) -> datetime:
@@ -37,9 +41,60 @@ def get_current_date() -> str:
     return date.today().strftime("%Y-%m-%d")
 
 
+def live_grace_days() -> int:
+    """Days back from today a run may be dated and still read today's snapshots.
+
+    ``live_data_grace_days`` in the run's config; 0 (the default) keeps every
+    past date strictly point-in-time, which a backtest needs.
+    """
+    try:
+        return max(0, int(get_config().get("live_data_grace_days") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _days_before_today(run_date) -> int | None:
+    """How many days before today ``run_date`` is, or None when it is not a date."""
+    try:
+        return (date.fromisoformat(get_current_date()) - date.fromisoformat(str(run_date)[:10])).days
+    except ValueError:
+        return None
+
+
 def is_historical(run_date) -> bool:
-    """Whether a run is dated before today, so live-only data would come from after it."""
-    return bool(run_date) and str(run_date) < get_current_date()
+    """Whether a run is dated before today, so live-only data would come from after it.
+
+    A run dated inside the live window (``live_data_grace_days``) is not: someone
+    analysing the last session from another time zone, or over a weekend, picks
+    a date a day or three back, and withholding the company profile, statements,
+    insider trades and consensus from that run leaves it with prices alone.
+    """
+    if not run_date or str(run_date) >= get_current_date():
+        return False
+    grace = live_grace_days()
+    if not grace:
+        return True
+    age = _days_before_today(run_date)
+    return age is None or age > grace
+
+
+def in_live_window(run_date) -> bool:
+    """Whether a run is dated before today yet inside the live window."""
+    if not run_date or str(run_date) >= get_current_date():
+        return False
+    return not is_historical(run_date)
+
+
+def live_window_note(run_date) -> str:
+    """What to tell a run dated inside the live window about its snapshots, else ''."""
+    if not in_live_window(run_date):
+        return ""
+    return (
+        f" The analysis date {run_date} is inside the live window: prices, news and dated "
+        f"records are served up to {run_date}, while the company profile, valuation multiples, "
+        f"consensus, insider trades and prediction-market odds are today's snapshot "
+        f"({get_current_date()}). Where a figure moves with the quote, say it is today's."
+    )
 
 
 def coverage_gap(

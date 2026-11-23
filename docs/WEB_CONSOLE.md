@@ -340,6 +340,26 @@ stays pending for the next run". The rest of that pass's due decisions are not
 asked for. Nothing is lost: the next analysis scores them, and the current one
 goes on with the lessons already in the log.
 
+## Finding the right symbol
+
+The **Ticker** field on New analysis takes a symbol or a name. As you type it
+lists what Yahoo Finance knows by that name, each with its type (Stock, ETF,
+Crypto, Fund, Future...) and exchange; pick one with the mouse or the arrow
+keys and Enter. Under the field the console checks the instrument it will
+analyse: its name, type, exchange and last close. A symbol Yahoo has no prices
+for is refused (Launch stays disabled, and the server refuses it too), so a
+typo never runs the desk on empty tools. Backtests check each ticker the same
+way at launch.
+
+**Coins are written with their quote currency: `BTC-USD`, not `BTC`.** On
+Yahoo, `BTC` and `ETH` are Grayscale's Bitcoin and Ethereum Mini Trust ETFs and
+`XRP` is Bitwise's XRP ETF. Typing a bare coin code shows the fund it names and
+offers the coin; a crypto analysis of a bare code (the asset chip set to
+`crypto`) analyses the coin. The **Holdings** page checks every position the
+same way: each ticker shows what it is, and a holding whose code is a fund's
+but whose account (Kraken, Coinbase, Binance...) or average price points to the
+coin is flagged, with *Use BTC-USD* per row or *Fix all*; save afterwards.
+
 ## Strategy, signal and track record
 
 **Strategy & horizon** (New analysis step 04, also on backtests). Choose

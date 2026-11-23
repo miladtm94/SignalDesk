@@ -18,6 +18,7 @@ from fastapi import (
 )
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from ...adapters.tradingagents_adapter import (
     book_position,
@@ -51,6 +52,7 @@ from ..services.orchestrator import TERMINAL_STATUSES, orchestrator
 from ..services.portfolio import load_book
 from ..services.providers import get_provider_configuration
 from ..services.signals import run_signal
+from ..services.symbols import UnknownInstrument, checked_instrument
 from ..services.technicals import WARMUP, chart_technicals
 from ..settings import DAILY_SPEND_CAP_USD
 
@@ -153,6 +155,12 @@ async def create_run(payload: RunCreate, request: Request) -> RunCreated:
     if payload.quick_think_llm == "custom" or payload.deep_think_llm == "custom":
         raise HTTPException(status_code=400, detail="Enter the exact custom model ID before launch.")
     portfolio = None
+    # A ticker Yahoo has no prices for would run every agent on empty tools.
+    try:
+        payload.ticker, payload.asset_type = await run_in_threadpool(
+            checked_instrument, payload.ticker, payload.asset_type)
+    except UnknownInstrument as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     if payload.use_portfolio:
         portfolio, _ = load_book()
         if portfolio is None:

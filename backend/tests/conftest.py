@@ -29,3 +29,15 @@ def _no_live_price_structure(monkeypatch):
     from backend.app.api import runs
 
     monkeypatch.setattr(runs, "load_price_structure", lambda ticker, trade_date: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_symbol_check(monkeypatch):
+    """Launches check the ticker on Yahoo; tests take it as typed (the check's own tests put it back)."""
+    from backend.app.api import backtests, runs
+
+    def as_typed(ticker, asset_type):
+        return ticker, asset_type or "stock"
+
+    monkeypatch.setattr(runs, "checked_instrument", as_typed)
+    monkeypatch.setattr(backtests, "checked_instrument", as_typed)

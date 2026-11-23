@@ -110,9 +110,10 @@ def test_a_book_without_accounts_is_stored_and_fingerprinted_as_before():
 
 def test_a_ticker_held_twice_is_priced_once(client, monkeypatch):
     asked = []
-    monkeypatch.setattr(portfolio_service, "load_current_market_chart",
-                        lambda ticker, limit=5: asked.append(ticker) or _Chart(1.5))
     client.put("/api/portfolio", json=MIXED)
+    monkeypatch.setattr(portfolio_service, "resolve_symbol", lambda ticker, asset_type=None: asked.append(ticker) or {
+        "symbol": ticker, "name": ticker, "kind": "stock", "kind_label": "Stock", "asset_type": "stock",
+        "last_close": 1.5, "as_of": "2026-11-20"})
     asked.clear()
     quotes = client.get("/api/portfolio/quotes").json()
     assert [q["ticker"] for q in quotes] == ["NVDA", "A200.AX"] and asked == ["NVDA", "A200.AX"]

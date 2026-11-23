@@ -40,6 +40,7 @@ from tradingagents.dataflows import (
 )
 from tradingagents.dataflows.config import run_config
 from tradingagents.dataflows.symbols import normalize_symbol
+from tradingagents.dataflows.vendors.yahoo import lookup as symbol_lookup
 from tradingagents.dataflows.vendors.yahoo.ohlcv import load_ohlcv
 from tradingagents.default_config import DEFAULT_CONFIG, news_vendor_chain
 from tradingagents.graph import trading_graph as _trading_graph
@@ -240,6 +241,26 @@ def load_current_market_chart(
     history = bars(frame.iloc[max(0, start - warmup):start]) if warmup else []
     return MarketChartData(symbol=canonical, as_of=str(candles[-1]["time"]), candles=candles,
                            history=history)
+
+
+def search_symbols(query: str, limit: int = 8) -> list[dict[str, Any]]:
+    """Instruments matching a symbol or name; raises SymbolLookupUnavailable when Yahoo cannot be asked."""
+    try:
+        return symbol_lookup.search(query, limit)
+    except symbol_lookup.LookupUnavailable as exc:
+        raise SymbolLookupUnavailable(str(exc)) from None
+
+
+def resolve_symbol(symbol: str, asset_type: str | None = None) -> dict[str, Any] | None:
+    """The instrument ``symbol`` names with its last close, None when Yahoo has no prices for it."""
+    try:
+        return symbol_lookup.resolve(symbol, asset_type)
+    except symbol_lookup.LookupUnavailable as exc:
+        raise SymbolLookupUnavailable(str(exc)) from None
+
+
+class SymbolLookupUnavailable(RuntimeError):
+    """Yahoo could not be asked; whether the symbol exists is unknown."""
 
 
 def daily_closes(symbol: str) -> list[tuple[str, float]]:

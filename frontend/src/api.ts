@@ -383,7 +383,12 @@ export type CashBalance = { account: string | null; amount: number; currency: st
 export type Portfolio = { cash: number | null; currency: string | null; positions: Position[]; cash_balances?: CashBalance[]; use_by_default?: boolean };
 export type SavedPortfolio = Portfolio & { configured: boolean; use_by_default: boolean; updated_at: string | null };
 export type PortfolioPreview = { ticker: string; held: Position | null; context: string };
-export type Quote = { ticker: string; last_close: number | null; as_of: string | null; error: string | null };
+export type SymbolSuggestion = { symbol: string; name: string; last_close: number | null; currency: string | null; likely: boolean; reason: string };
+export type Quote = { ticker: string; last_close: number | null; as_of: string | null; error: string | null; name?: string | null; kind?: string | null; kind_label?: string | null; currency?: string | null; suggestion?: SymbolSuggestion | null };
+/** One instrument a search or a check found: what it is and where it lists. */
+export type SymbolMatch = { symbol: string; name: string; kind: string; kind_label: string; asset_type: "stock" | "crypto"; exchange: string | null };
+export type ResolvedSymbol = SymbolMatch & { currency: string | null; last_close: number; as_of: string; alternative?: ResolvedSymbol };
+export type SymbolCheck = ({ found: true } & ResolvedSymbol) | { found: false; symbol: string };
 
 export type BacktestStatus = "queued" | "running" | "stopping" | "settling" | "completed" | "stopped" | "failed";
 export type CellStatus = "queued" | "running" | "completed" | "failed" | "stopped";
@@ -530,6 +535,8 @@ export const api = {
   runs: (query = "") => request<RunSummary[]>(`/api/runs${query ? `?${query}` : ""}`),
   run: (id: string) => request<RunDetail>(`/api/runs/${id}`),
   chart: (id: string) => request<RunChart>(`/api/runs/${id}/chart`),
+  searchSymbols: (q: string) => request<SymbolMatch[]>(`/api/symbols/search?q=${encodeURIComponent(q)}`),
+  resolveSymbol: (symbol: string, assetType?: "stock" | "crypto") => request<SymbolCheck>(`/api/symbols/resolve?symbol=${encodeURIComponent(symbol)}${assetType ? `&asset_type=${assetType}` : ""}`),
   trackRecord: (includeBacktests = false) => request<TrackRecordData>(`/api/track-record${includeBacktests ? "?include_backtests=true" : ""}`),
   createRun: (payload: RunPayload) => request<{ run_id: string; status: string; estimated_cost_usd: number }>("/api/runs", { method: "POST", body: JSON.stringify(payload) }),
   deleteRun: (id: string) => request<void>(`/api/runs/${id}`, { method: "DELETE" }),

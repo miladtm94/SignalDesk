@@ -123,16 +123,17 @@ def test_an_unusable_book_is_refused_with_the_reason(client, book, problem):
 def test_quotes_tolerate_an_instrument_without_a_price(client, monkeypatch):
     client.put("/api/portfolio", json=BOOK)
 
-    def chart(symbol, limit=180):
+    def resolve(symbol, asset_type=None):
         if symbol == "AAPL":
-            raise RuntimeError("no candles")
-        return adapter.MarketChartData(symbol, "2026-10-22", [{"time": "2026-10-22", "open": 1, "high": 2,
-                                                                "low": 1, "close": 181.5}])
+            return None
+        return {"symbol": symbol, "name": "NVIDIA Corporation", "kind": "stock", "kind_label": "Stock",
+                "asset_type": "stock", "currency": "USD", "last_close": 181.5, "as_of": "2026-10-22"}
 
-    monkeypatch.setattr(portfolio_service, "load_current_market_chart", chart)
+    monkeypatch.setattr(portfolio_service, "resolve_symbol", resolve)
     quotes = {q["ticker"]: q for q in client.get("/api/portfolio/quotes").json()}
     assert quotes["NVDA"]["last_close"] == 181.5 and quotes["NVDA"]["as_of"] == "2026-10-22"
-    assert quotes["AAPL"]["last_close"] is None and "No current price" in quotes["AAPL"]["error"]
+    assert quotes["NVDA"]["name"] == "NVIDIA Corporation" and quotes["NVDA"]["kind_label"] == "Stock"
+    assert quotes["AAPL"]["last_close"] is None and "no prices for AAPL" in quotes["AAPL"]["error"]
 
 
 def test_a_run_decides_against_the_book_it_was_launched_with(client, monkeypatch):

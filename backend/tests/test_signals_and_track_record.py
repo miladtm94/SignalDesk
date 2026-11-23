@@ -194,3 +194,64 @@ def test_the_track_record_scores_calls_against_their_index(monkeypatch):
 def test_timing_is_read_from_the_action_now_line(text, stance):
     signal = signals.run_signal(NS(rating="Hold"), [NS(section_key="portfolio_manager", content_md=text)])
     assert next(f for f in signal["factors"] if f["key"] == "timing")["reading"] == stance
+
+
+# --- symbols: a ticker is checked before it is analysed or priced ------------------------------
+
+BTC_FUND = {"symbol": "BTC", "name": "Grayscale Bitcoin Mini Trust ETF", "kind": "etf", "kind_label": "ETF",
+            "asset_type": "stock", "currency": "USD", "last_close": 25.78, "as_of": "2026-11-20",
+            "alternative": {"symbol": "BTC-USD", "name": "Bitcoin USD", "kind": "crypto", "kind_label": "Crypto",
+                            "asset_type": "crypto", "currency": "USD", "last_close": 60926.0,
+                            "as_of": "2026-11-23"}}
+
+
+def test_a_coin_held_under_its_bare_code_is_flagged():
+    from backend.app.services import portfolio as portfolio_service
+
+    original = portfolio_service.resolve_symbol
+    portfolio_service.resolve_symbol = lambda ticker, asset_type=None: BTC_FUND
+    try:
+        quote = portfolio_service._quote("BTC", {"ticker": "BTC", "average_price": 102984.37, "account": "Kraken"})
+        assert quote["last_close"] == 25.78 and quote["name"].startswith("Grayscale")
+        assert quote["suggestion"]["symbol"] == "BTC-USD" and quote["suggestion"]["likely"] is True
+        assert "Kraken" in quote["suggestion"]["reason"]
+        # Without the account, the average price decides: 100k is Bitcoin's, not the fund's 25.
+        by_price = portfolio_service._quote("BTC", {"ticker": "BTC", "average_price": 102984.37, "account": "IBKR"})
+        assert by_price["suggestion"]["likely"] is True
+        fund_holder = portfolio_service._quote("BTC", {"ticker": "BTC", "average_price": 31.0, "account": "IBKR"})
+        assert fund_holder["suggestion"]["likely"] is False          # a note only: they may hold the fund
+    finally:
+        portfolio_service.resolve_symbol = original
+
+
+def test_a_launch_is_refused_for_a_ticker_with_no_prices(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.app.api import runs as runs_api
+    from backend.app.main import app
+    from backend.app.services import orchestrator as orchestrator_module, symbols
+
+    monkeypatch.setattr(runs_api, "checked_instrument", symbols.checked_instrument)
+    monkeypatch.setattr(orchestrator_module.orchestrator, "start", lambda run_id: None)
+    monkeypatch.setattr(symbols, "resolve_symbol", lambda ticker, asset_type=None: (
+        None if ticker == "ZZQQX" else {**BTC_FUND["alternative"]} if asset_type == "crypto" else BTC_FUND))
+    run = {"trade_date": "2026-11-20", "selected_analysts": ["market"], "llm_provider": "ollama",
+           "deep_think_llm": "qwen3:latest", "quick_think_llm": "qwen3:latest"}
+    with TestClient(app) as client:
+        refused = client.post("/api/runs", json={**run, "ticker": "ZZQQX"})
+        assert refused.status_code == 400 and "no prices for ZZQQX" in refused.json()["detail"]
+        launched = client.post("/api/runs", json={**run, "ticker": "BTC", "asset_type": "crypto"})
+        assert launched.status_code == 202, launched.text
+        detail = client.get(f"/api/runs/{launched.json()['run_id']}").json()
+        assert detail["ticker"] == "BTC-USD" and detail["asset_type"] == "crypto"   # the coin, not the fund
+        client.delete(f"/api/runs/{launched.json()['run_id']}")
+
+
+def test_an_unreachable_lookup_lets_the_launch_through(monkeypatch):
+    from backend.app.services import symbols
+
+    def down(ticker, asset_type=None):
+        raise symbols.SymbolLookupUnavailable("offline")
+
+    monkeypatch.setattr(symbols, "resolve_symbol", down)
+    assert symbols.checked_instrument("NVDA", "stock") == ("NVDA", "stock")

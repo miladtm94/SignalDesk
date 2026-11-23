@@ -646,11 +646,26 @@ class PortfolioPreview(BaseModel):
     context: str
 
 
+class SymbolSuggestion(BaseModel):
+    symbol: str
+    name: str
+    last_close: float | None = None
+    currency: str | None = None
+    # True when the account or the average price points to it; else only a note.
+    likely: bool = False
+    reason: str
+
+
 class PortfolioQuote(BaseModel):
     ticker: str
     last_close: float | None
     as_of: str | None
     error: str | None = None
+    name: str | None = None
+    kind: str | None = None
+    kind_label: str | None = None
+    currency: str | None = None
+    suggestion: SymbolSuggestion | None = None
 
 
 class BacktestCreate(AnalysisSettings):

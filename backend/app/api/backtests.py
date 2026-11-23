@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from ...adapters.tradingagents_adapter import backtest_dates
 from ..database import SessionLocal
@@ -16,6 +17,7 @@ from ..services.costs import estimate_run_cost
 from ..services.orchestrator import orchestrator
 from ..services.portfolio import load_book
 from ..services.providers import get_provider_configuration
+from ..services.symbols import UnknownInstrument, checked_instrument
 from ..settings import BACKTEST_MAX_CELLS, DAILY_SPEND_CAP_USD
 from .runs import _launch_allowed
 
@@ -124,6 +126,23 @@ async def create_backtest(payload: BacktestCreate, request: Request) -> dict:
         raise HTTPException(status_code=400, detail="The selected provider is not configured on the server.")
     if "custom" in (payload.quick_think_llm, payload.deep_think_llm):
         raise HTTPException(status_code=400, detail="Enter the exact custom model ID before launch.")
+    checked: list[tuple[str, str]] = []
+    unknown: list[str] = []
+    for ticker in payload.tickers:
+        try:
+            checked.append(await run_in_threadpool(checked_instrument, ticker, payload.asset_type))
+        except UnknownInstrument:
+            unknown.append(ticker)
+    if unknown:
+        raise HTTPException(status_code=400, detail=(
+            f"Yahoo Finance has no prices for {', '.join(unknown)}. Check the symbols (a coin is written "
+            "like BTC-USD, an ASX listing like NXT.AX) so no cell runs without data."))
+    kinds = {kind for _symbol, kind in checked}
+    if len(kinds) > 1:
+        raise HTTPException(status_code=400, detail=(
+            "This list mixes crypto and stocks; a backtest analyses one kind. Run them as two backtests."))
+    payload.tickers = list(dict.fromkeys(symbol for symbol, _kind in checked))
+    payload.asset_type = kinds.pop()
     dates = _grid(payload.start_date, payload.end_date, payload.every_n_days)
     if not dates:
         raise HTTPException(status_code=400, detail="The grid has no analysis date on or before today.")

@@ -104,6 +104,12 @@ so an upstream release that reworks its vendors does not collide with them:
   `vendors/apewisdom.py`. Each source reports its outcome to `coverage.py`, a
   context-bound recorder the adapter's stats handler listens to, because those
   fetches happen outside any tool call.
+- `vendors/yahoo/lookup.py` searches Yahoo by symbol or name and resolves a
+  ticker to the instrument it prices (kind, exchange, last close; a bare coin
+  code's coin as `alternative`). `/api/symbols/{search,resolve}` serve the
+  Ticker field; run and backtest launches refuse a ticker with no prices
+  (`services/symbols.checked_instrument`), and Holdings quotes flag coins
+  filed under a fund's code.
 - `agents/signaldesk_strategy.py` holds the strategies (horizon, guidance,
   sessions) and renders the strategy block; the adapter's
   `ConsoleTradingAgentsGraph.resolve_instrument_context` appends it, and

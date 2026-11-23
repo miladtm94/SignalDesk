@@ -103,7 +103,7 @@ Expect merge conflicts here; keep both sides.
 | `tradingagents/agents/analysts/fundamentals_analyst.py` | Offers `get_company_filings`, `get_fund_profile` and `get_crypto_profile`, and asks for the tools that fit the instrument |
 | `tradingagents/dataflows/router.py` | Registers `finnhub` for `get_news` and `get_insider_transactions` |
 | `tradingagents/dataflows/vendors/google_news.py` | Drops quote pages from the headlines; `article_summaries` adds what the articles say (fork-owned file) |
-| `tradingagents/dataflows/{fetch,coverage,social,health}.py`, `vendors/{apewisdom,bluesky,reddit_api,finnhub,crypto_market,sec_filings}.py`, `vendors/yahoo/{funds,screen}.py` | Fork-owned: shared HTTP and cache helpers, the outcome recorder, the social wrappers, the source check, and the new sources |
+| `tradingagents/dataflows/{fetch,coverage,social,health}.py`, `vendors/{apewisdom,bluesky,reddit_api,finnhub,crypto_market,sec_filings}.py`, `vendors/yahoo/{funds,screen,lookup}.py` | Fork-owned: shared HTTP and cache helpers, the outcome recorder, the social wrappers, the source check, and the new sources |
 | `tradingagents/screener/` | Fork-owned: universes, the ranking engine and the shortlist triage |
 | `cli/signaldesk_commands.py`, `cli/main.py` | Fork-owned `screen` and `sources` commands; `main.py` only registers them |
 | `tests/test_live_window.py`, `test_social_sources.py`, `test_instrument_profiles.py`, `test_news_summaries.py`, `test_screener.py`, `test_data_health.py` | Fork-owned tests of the above |

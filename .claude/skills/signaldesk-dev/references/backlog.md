@@ -130,6 +130,13 @@ Verify an item still applies before acting on it; strike it here when fixed.
     Fitting them needs a larger sample: run position-strategy backtests over
     many tickers and compare signal buckets with the Track record.
 
+29. **Bare coin codes (fixed 2026-11-23).** `BTC`, `ETH` and `XRP` are funds on
+    Yahoo; the Aug–Oct BTC backtest in the Docker console analysed the Grayscale
+    Bitcoin Mini Trust ETF (its reports say so). `yahoo/lookup.py` now resolves
+    a run's ticker at launch (crypto + bare code → `BTC-USD`; no prices → 400)
+    and Holdings flags coin holdings filed under a fund's code. Those old BTC
+    cells keep the ETF's data: rerun the sweep on `BTC-USD` to use it.
+
 ## Ranked ideas
 
 | # | Idea | Why it matters | Sketch |

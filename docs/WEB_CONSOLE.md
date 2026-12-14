@@ -207,12 +207,14 @@ a screen is free, takes seconds and gives the same answer every time.
    or watchlist). A list of your own is ranked against its market's large caps,
    so five tickers still get meaningful percentiles.
 2. **Horizon.**
-   - *Swing trade* (weeks to months): relative strength 35% (3, 6, 9 and
-     12-month returns, the last quarter counted twice), trend quality 25% (price
-     above rising 50/150/200-day averages, near the 52-week high), weekly setup
-     25% (the same buy zone, target and invalidation the chart draws, the reward
-     against the risk, volatility tightening) and accumulation 15% (volume on up
-     days against down days).
+   - *Swing trade* (weeks to months): relative strength 45% (3, 6, 9 and
+     12-month returns, the last quarter counted twice), trend quality 30% (price
+     above rising 50/150/200-day averages, near the 52-week high), accumulation
+     15% (volume on up days against down days) and weekly setup 10% (the same buy
+     zone, target and invalidation the chart draws, the reward against the risk,
+     volatility tightening). The setup was 25% until December 2026: replayed over
+     35 past screens, names in their buy zone did no better than leaders extended
+     above it, so it now only breaks ties.
    - *Long-term investment* (a year or more): quality 30% (returns on equity
      and assets, margins, low debt), growth 20%, value 20% (earnings, free cash
      flow and EBITDA yields), momentum 20% (12-month return skipping the last

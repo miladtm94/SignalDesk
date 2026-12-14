@@ -130,6 +130,27 @@ Verify an item still applies before acting on it; strike it here when fixed.
     Fitting them needs a larger sample: run position-strategy backtests over
     many tickers and compare signal buckets with the Track record.
 
+28a. **Why screened leaders became "no action" (2026-12-14).** Over 82 Docker runs the PM
+    never rated Buy (33 Underweight, 20 Hold); screened picks came back "Avoid" or
+    "Overweight — wait for pullback". Causes found in the reports: gates stacked on every
+    plan (wait for FOMC and CPI, read an 8-K, confirm the price), reward measured only to the
+    prior high (a leader near its high looks 1:1), the trader's rule to buy only in the buy
+    zone, and five-session memory lessons that all said "wait for confirmation". Five of eight
+    failed runs were the Claude plan's 5-hour or weekly limit (Opus, four analysts).
+    A walk-forward replay of the swing screen (35 half-monthly dates Jun 2025–Oct 2026, US
+    large, US mid, ASX 200; scratch scripts, not in the repo): top 5% beat the universe median
+    by +1.8% at 21 and +3.0% at 42 sessions, nothing at 5; "wait_pullback" names in the top 25
+    did +1.65% at 21 sessions against +0.21% for "buy_zone"; on the top 10, a pullback limit
+    filled 35% of the time (+0.56% per signal) against buy now +1.24% and a buy on a close
+    above the trigger +1.55%, best or near-best in every market and period. The setup
+    component's rank IC was slightly negative, the distance above the 50-day positive (t 2.5).
+    Changed: swing weights .45/.30/.10/.15, the trader pairs a pullback Buy with one that
+    fills without a dip, the stretched stance names a breakout or starter, the triage no
+    longer sends a name to Watchlist for being extended, and swing/position strategy blocks
+    carry a decision discipline (`signaldesk_strategy.DISCIPLINE`). Survivorship (today's
+    listings) inflates every absolute figure; the comparisons are the point. Not yet checked
+    live: whether the deep runs now act more often and better.
+
 29. **Bare coin codes (fixed 2026-11-23).** `BTC`, `ETH` and `XRP` are funds on
     Yahoo; the Aug–Oct BTC backtest in the Docker console analysed the Grayscale
     Bitcoin Mini Trust ETF (its reports say so). `yahoo/lookup.py` now resolves
@@ -150,7 +171,7 @@ Verify an item still applies before acting on it; strike it here when fixed.
 | # | Idea | Why it matters | Sketch |
 | --- | --- | --- | --- |
 | 0 | **Point-in-time valuation** (the earnings-release half is done: `get_company_filings`) | Past runs have no P/E. | P/E from EDGAR shares × the as-of close and TTM EPS as filed. |
-| 0a | **Walk-forward validation of the screen** | One past date says little about whether the ranking has an edge. | Run `run_screen(as_of=…)` over 12–24 month-ends per universe, pool the 21/63-session edge and hit rate, show it on the Screener page; add the weekly stance's hit rate (issue 20). |
+| 0a | **Walk-forward validation of the screen** (done once by hand on 2026-12-14, see 28a; not yet in the app) | One past date says little about whether the ranking has an edge. | Run `run_screen(as_of=…)` over 12–24 month-ends per universe, pool the 21/63-session edge and hit rate, show it on the Screener page; add the weekly stance's hit rate (issue 20). |
 | 0b | **Sector-neutral ranks and a sector cap** | One sector can fill a long-term shortlist. | Percentile within sector for quality/value (sector is in the profile), or cap names per sector in the top N. |
 | 0c | **Analyse the shortlist in one action** | Each candidate is launched by hand. | Needs the run queue (idea 3): "Analyze the Research-now picks" queues them one at a time. |
 | 0d | **Scheduled screens** | A weekly screen is the natural rhythm for a swing trader. | A cron-like setting that runs a saved screen and marks new entrants since the last one. |

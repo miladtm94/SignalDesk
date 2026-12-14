@@ -43,9 +43,12 @@ def create_trader(llm):
                 "tranche) in the technical market report's price structure -- current price, "
                 "moving averages, the weekly and monthly buy zone, take-profit zones and "
                 "invalidation level, ATR, and volatility -- and use the research plan for "
-                "direction and strategy. When the price is extended above the buy zone, place "
-                "the Buys in it and say the entry waits for a pullback, rather than buying at "
-                "the close. "
+                "direction and strategy. When the price is extended above the buy zone in an "
+                "uptrend, do not make a pullback the only way in: a leader more often keeps "
+                "going than comes back, and a limit that never fills is a missed trade. Pair a "
+                "Buy in the zone with one that fills if it does not pull back -- a close above "
+                "the first resistance or the recent high, or a small starter at the close with "
+                "the stop under the last swing low. "
             )
             report_section = f"Technical Market Report:\n{market_report}\n\n"
         else:

@@ -309,3 +309,10 @@ def test_a_past_screen_is_researched_on_its_numbers_alone(market, monkeypatch):
     result = engine.run_screen("us_large", "swing", top=2, as_of="2026-07-31")
     pack = research.evidence_pack(result["candidates"][0], "swing", result["as_of"], live=not result["past"])
     assert "News" not in pack and "Screen: rank 1" in pack
+
+
+def test_the_swing_score_leans_on_strength_and_trend_not_the_setup():
+    # Walk-forward, the weekly setup ranked slightly against what followed: it breaks ties only.
+    weights = engine.HORIZONS["swing"]["weights"]
+    assert sum(weights.values()) == pytest.approx(1.0)
+    assert weights["setup"] < weights["accumulation"] < weights["trend"] < weights["strength"]

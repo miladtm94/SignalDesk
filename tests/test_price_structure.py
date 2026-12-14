@@ -180,3 +180,14 @@ def test_just_above_the_zone_is_at_most_three_percent_of_the_price():
     zones = [_zone("support", 95, 99, 104), _zone("resistance", 125, 130, 104)]
     assert _stance("up", 104, zones=zones, slow=90, atr=16)["stance"] != "buy_zone"
     assert _stance("up", 101.5, zones=zones, slow=90, atr=16)["stance"] == "buy_zone"
+
+
+@pytest.mark.unit
+def test_an_extended_leader_is_given_a_way_in_that_needs_no_pullback():
+    # A leader extended above its buy zone more often keeps going than comes back,
+    # so the stance names a breakout or a starter beside the pullback.
+    plan = _stance("up", 112, 80, fast=96, slow=100, fast_rising=True)
+    assert plan["stance"] == "wait_pullback"
+    assert "pullback" in plan["new_money"] and "close above 119" in plan["new_money"]
+    at_high = _stance("up", 112, 80, zones=[_zone("support", 95, 99, 112)], fast=96, slow=100, fast_rising=True)
+    assert "starter" in at_high["new_money"]

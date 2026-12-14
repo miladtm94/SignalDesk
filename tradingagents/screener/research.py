@@ -39,7 +39,8 @@ class Pick(BaseModel):
     ticker: str = Field(description="The candidate's ticker, exactly as given in the evidence")
     verdict: Literal["Research now", "Watchlist", "Pass"] = Field(
         description="Research now: worth a full analysis today. Watchlist: a good name at the wrong moment "
-                    "(extended, an event too close, the setup not ready). Pass: the evidence argues against it.")
+                    "(its own earnings too close, the trend not yet turned, news still to settle). Pass: the "
+                    "evidence argues against it. Trading above the buy zone is not by itself the wrong moment.")
     conviction: int = Field(ge=1, le=5, description="1 (weak) to 5 (the evidence lines up on every side)")
     thesis: str = Field(description="Two or three sentences: why this, why now, citing the evidence")
     catalysts: str = Field(description="What could move it over the horizon: dated events first")
@@ -214,6 +215,11 @@ def build_prompt(result: dict, packs: list[str], holdings: str = "") -> list[tup
         "weeks decide; earnings within days is a reason to wait unless the plan is to hold through them. For a "
         "long-term investment the quality of the business, its valuation and its growth decide, and a weak "
         "chart is a reason to scale in slowly, not to pass.\n"
+        "- A leader extended above its buy zone is not a Watchlist name for that alone: checked over 35 past "
+        "screens, such names kept outperforming more often than names sitting in their buy zone, and a "
+        "pullback limit filled only about a third of the time. Give it a plan with a way in that does not "
+        "depend on a pullback (a close above resistance or the recent high, or a small starter with the "
+        "stop under the last weekly swing low) alongside the buy zone.\n"
         "- Weigh the regime: in a risk-off market fewer names deserve Research now.\n"
         "- Say when candidates are the same bet (one sector, one theme, one commodity) and rank the best "
         "expression of it first rather than recommending all of them.\n"

@@ -102,6 +102,14 @@ def test_the_strategy_block_names_the_horizon_and_the_long_only_rule():
     assert render_strategy(None) == "" and strategy_sessions("position") == 60
 
 
+def test_a_trading_strategy_carries_the_decision_discipline():
+    # Routine macro dates size a trade rather than delay it, and a Buy leaves an order for today.
+    for strategy in ("swing", "position"):
+        text = render_strategy(strategy)
+        assert "reason to size a position, not to delay it" in text and "place today" in text
+    assert "Decision discipline" not in render_strategy("long_term")
+
+
 def test_the_book_block_states_what_the_caller_can_do():
     book = adapter.ConsolePortfolio.model_validate({"cash": 100000, "currency": "USD", "positions": [
         {"ticker": "NVDA", "quantity": 60, "average_price": 160, "currency": "USD"},

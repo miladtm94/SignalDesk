@@ -363,7 +363,12 @@ def _plan(timeframe: str, close: float, atr: float, rsi: float | None, trend: st
     elif stretched:
         stance = "wait_pullback"
         gap = f"{(close - buy['high']) / atr:.1f} {unit}ly ATRs above the buy zone" if buy else "stretched"
-        new = f"Extended ({gap}{hot}): wait for a pullback{pullback}."
+        # Extended leaders more often keep going than come back (a walk-forward check of past
+        # screens: a pullback limit filled about a third of the time), so the text names a way in
+        # that does not need the pullback.
+        chase = (f", or a {unit}ly close above {_p(first['high'])}" if first
+                 else ", or a small starter with the stop under the last swing low")
+        new = f"Extended ({gap}{hot}): best entry is a pullback{pullback}{chase}."
         holders = f"Hold{keep}; consider trimming into strength."
     elif trend == "range":
         stance = "hold"

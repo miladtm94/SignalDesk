@@ -127,8 +127,9 @@ def _read_stance(value):
 
 STANCE_DESCRIPTION = (
     "What to do at today's price, separate from the rating: Buy now when the price "
-    "is in the buy zone; Wait for pullback when the case is good but the price is "
-    "extended above the buy zone; Wait for breakout when entry needs a weekly close "
+    "is in the buy zone or the plan's first Buy goes in at today's price (a starter "
+    "on an extended leader); Wait for pullback when every Buy waits for a lower "
+    "price; Wait for breakout when entry needs a weekly close "
     "above resistance; Hold to keep a position without adding; Take profit to trim "
     "into resistance; Exit to sell the position; Avoid when there is no setup for "
     "new money. A Buy or Overweight can still be Wait for pullback, and not every "

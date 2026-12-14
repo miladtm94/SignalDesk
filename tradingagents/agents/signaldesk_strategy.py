@@ -53,6 +53,30 @@ STRATEGIES: dict[str, dict[str, Any]] = {
 }
 
 
+# Why the trading strategies carry a decision discipline: over the console's history the
+# desk turned nearly every screened leader into "do not buy now". The plans stacked gates
+# (wait for the FOMC and the CPI print, read a filing first, confirm the price), measured the
+# reward only to the prior high (so any stock near its high looked like a coin flip), and
+# entered only on a pullback. A walk-forward check of 35 past screens (Jun 2025 to Oct 2026)
+# found the pullback limit filled about a third of the time, and the names it missed rose
+# about 3% over the next month; a buy on a close above resistance did best in every market
+# tested. The memory log's lessons, scored over five sessions, kept adding caution on top.
+DISCIPLINE = (
+    " Decision discipline: scheduled macro releases (the Fed, inflation, jobs data) come every "
+    "month and are known to everyone, so they are a reason to size a position, not to delay it; "
+    "only the instrument's own event inside the window (its earnings, a vote, an unlock) justifies "
+    "waiting. A check nobody has made (a filing not yet read, two feeds that disagree on the price) "
+    "lowers the size or the conviction; it is not a precondition for acting. For a name at or near "
+    "its highs, measure the reward to a target the trend can reach in the holding period (a "
+    "projection of two to three ATRs, or the next resistance above the high), not to the prior "
+    "high it is already pressing. A Buy or Overweight should leave the caller an order they can "
+    "place today: a starter at the close, or a buy on a close above resistance, beside any pullback "
+    "tranche, since a plan whose every buy waits for a dip and an event is a Hold in practice. "
+    "Lessons from past calls were scored over five sessions, shorter than this horizon, and mostly "
+    "on other instruments: weigh them as anecdotes, not rules."
+)
+
+
 def strategy_sessions(strategy: str | None) -> int | None:
     """Trading sessions over which the strategy's calls should be judged."""
     spec = STRATEGIES.get(strategy or "")
@@ -68,6 +92,8 @@ def render_strategy(strategy: str | None, allow_short: bool = False) -> str:
         f" The caller's strategy: {spec['label'].lower()}, held {spec['holding']}. Judge the "
         f"evidence over that horizon. {spec['guidance']} State the plan's time horizon within it."
     )
+    if strategy in ("swing", "position"):
+        text += DISCIPLINE
     if allow_short:
         return text + (" The caller can sell short, so a bearish call on an instrument they do not hold "
                        "can be a short with its own entry, stop and target.")

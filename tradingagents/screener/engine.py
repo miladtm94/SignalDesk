@@ -38,9 +38,14 @@ from tradingagents.screener import universe as universes
 
 logger = logging.getLogger(__name__)
 
+# The swing weights were checked walk-forward (35 half-monthly screens, Jun 2025 to Oct 2026,
+# US large, US mid and ASX 200): the weekly setup ranked slightly against what followed
+# (names extended above the buy zone kept going more often than names in it), so it is a
+# tie-breaker on entry quality rather than a quarter of the score. Cutting it from 0.25 to 0.10
+# lifted the top ten's excess return over 21 and 42 sessions in both halves of that sample.
 HORIZONS = {
     "swing": {"label": "Swing trade", "holding": "weeks to a few months",
-              "weights": {"strength": 0.35, "trend": 0.25, "setup": 0.25, "accumulation": 0.15}},
+              "weights": {"strength": 0.45, "trend": 0.30, "setup": 0.10, "accumulation": 0.15}},
     "invest": {"label": "Long-term investment", "holding": "a year or more",
                "weights": {"quality": 0.30, "growth": 0.20, "value": 0.20, "momentum": 0.20, "stability": 0.10}},
 }

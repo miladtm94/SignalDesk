@@ -35,6 +35,9 @@ TradingAgents on 2026-11-03, still in upstream's fork network — branch `main`)
 - **Screener** (`tradingagents/screener/`, the Screener page, `tradingagents
   screen`): ranks a universe for a swing or long-term horizon without a model,
   then one deep-model call triages the shortlist.
+- **Portfolio review** (2026-11-27, `tradingagents/portfolio_review/`, the Portfolio review page,
+  `tradingagents review`): the saved book's health, risk and performance against benchmarks in one
+  currency without a model, then a model review of every holding and one sized plan.
 - **Data that fits the instrument** (2026-11-16): the live window
   (`live_data_grace_days`), SEC filings, fund and crypto profiles, Bluesky /
   Reddit API / ApeWisdom social sources, article summaries, and a source check
@@ -56,12 +59,13 @@ chart levels with outcomes, data coverage). Check
 | LLM providers | `tradingagents/llm_clients/` — `factory.py` routes providers; `claude_code.py` (CLI bridge) + `claude_client.py` (LangChain model) are fork-owned |
 | CLI | `cli/main.py` (commands incl. `backtest`, `login`, `logout`), `cli/prompts.py` (provider menu, `PLAN_PROVIDERS`, sign-in checks), `cli/selections.py` |
 | Console ↔ core boundary | `backend/adapters/tradingagents_adapter.py` — the **only** console module that imports `tradingagents` |
-| Console API | `backend/app/api/{runs,backtests,screens,portfolio,config,watchlist}.py` |
-| Console services | `backend/app/services/{orchestrator,backtests,screens,portfolio,providers,costs,secrets,charts,signals,track_record}.py` |
+| Console API | `backend/app/api/{runs,backtests,screens,reviews,portfolio,config,watchlist}.py` |
+| Console services | `backend/app/services/{orchestrator,backtests,screens,reviews,portfolio,providers,costs,secrets,charts,signals,track_record}.py` |
 | Fork data layer | `tradingagents/dataflows/{social,coverage,health,fetch}.py`, `vendors/{bluesky,reddit_api,apewisdom,finnhub,crypto_market,sec_filings,google_news,stockanalysis}.py`, `vendors/yahoo/{funds,screen,street}.py`, `agents/{signaldesk_tools,signaldesk_strategy}.py` |
 | Screener | `tradingagents/screener/{universe,engine,research}.py`, `cli/signaldesk_commands.py` |
+| Portfolio review | `tradingagents/portfolio_review/{analytics,advisor}.py`, `backend/app/{api,services}/reviews.py`, `frontend/src/Review.tsx` |
 | Console schema | `backend/app/{models,schemas,database,settings}.py` |
-| Frontend | `frontend/src/App.tsx` (shell, dashboard, new analysis, run view, settings), `Backtests.tsx`, `Screener.tsx`, `DataSources.tsx`, `Holdings.tsx`, `ModelSetup.tsx`, `Report.tsx` (agent markdown renderer), `shared.tsx`, `api.ts`, `styles.css` |
+| Frontend | `frontend/src/App.tsx` (shell, dashboard, new analysis, run view, settings), `Backtests.tsx`, `Screener.tsx`, `Review.tsx`, `DataSources.tsx`, `Holdings.tsx`, `ModelSetup.tsx`, `Report.tsx` (agent markdown renderer), `shared.tsx`, `api.ts`, `styles.css` |
 | Docs | `docs/WEB_CONSOLE.md` (user guide), `docs/ARCHITECTURE.md`, `docs/UPSTREAM_UPGRADE.md` (migration log + every upstream file the fork touches), `docs/TESTING.md`, `KNOWN_UPSTREAM_ISSUES.md` |
 
 `references/architecture.md` has the full map, the run/backtest data flows, the

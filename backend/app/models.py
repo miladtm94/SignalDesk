@@ -258,3 +258,25 @@ class Screen(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PortfolioReview(Base):
+    """The saved book reviewed: its health and performance, and advice on every holding."""
+
+    __tablename__ = "portfolio_reviews"
+    __table_args__ = (Index("idx_portfolio_reviews_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # currency, strategy, risk_profile, allow_short, notes, and the advice request.
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The book exactly as it was reviewed: a later edit of Holdings does not change it.
+    book_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    analytics: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    advice: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    advice_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    advice_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

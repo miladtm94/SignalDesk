@@ -103,18 +103,19 @@ def _one_class_each(rows: list[dict]) -> list[dict]:
     return [best[key] for key in order]
 
 
-def daily_bars(symbols: list[str], years: int = 2) -> dict[str, pd.DataFrame]:
+def daily_bars(symbols: list[str], years: int = 2, fresh: bool = False) -> dict[str, pd.DataFrame]:
     """Adjusted daily OHLCV for each symbol that has any, keyed by symbol.
 
     Each frame has a ``Date`` column and ``Open, High, Low, Close, Volume``. A
     symbol Yahoo has no prices for is left out; a batch that fails outright is
     retried once and then raises, since a screen of half a universe would rank
-    the half that answered as if it were the whole.
+    the half that answered as if it were the whole. ``fresh`` asks Yahoo again instead of
+    reusing an answer from the last minutes (the latest bar is the live price while a market trades).
     """
     wanted = list(dict.fromkeys(symbols))
     key = (tuple(wanted), years)
     saved = _bars_cache.get(key)
-    if saved and time.time() - saved[0] < _BARS_SECONDS:
+    if saved and not fresh and time.time() - saved[0] < _BARS_SECONDS:
         return saved[1]
     frames: dict[str, pd.DataFrame] = {}
     for start in range(0, len(wanted), BAR_BATCH):

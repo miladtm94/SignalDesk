@@ -56,6 +56,14 @@ from tradingagents.memory import TradingMemoryLog
 from tradingagents.memory.settlement import resolve_benchmark
 from tradingagents.output_languages import OUTPUT_LANGUAGE_OPTIONS
 from tradingagents.portfolio import PortfolioContext, Position
+from tradingagents.portfolio_review import (
+    BENCHMARKS as REVIEW_BENCHMARKS,
+    RISK_PROFILES,
+    advise_book,
+    review_book,
+)
+from tradingagents.portfolio_review.advisor import analytics_brief as review_brief
+from tradingagents.portfolio_review.analytics import book_overview
 from tradingagents.screener import (
     HORIZONS as SCREEN_HORIZONS,
     UNIVERSES as SCREEN_UNIVERSES,
@@ -1189,6 +1197,99 @@ def research_screen(
     usage = stats.snapshot()
     return {**answer, "model": config.get("deep_think_llm"), "provider": tier_provider(config, "deep"),
             "usage": {key: usage[key] for key in ("llm_calls", "tokens_in", "tokens_out", "api_equivalent_usd")}}
+
+
+# --- the portfolio review --------------------------------------------------------------
+
+
+def review_catalog() -> dict[str, Any]:
+    """The risk profiles, horizons and benchmarks a portfolio review can be run with."""
+    return {
+        "risk_profiles": [{"id": key, **spec} for key, spec in RISK_PROFILES.items()],
+        "strategies": [{"id": key, "label": spec["label"], "holding": spec["holding"]} for key, spec in STRATEGIES.items()],
+        "benchmarks": [{"symbol": symbol, **spec} for symbol, spec in REVIEW_BENCHMARKS.items()],
+    }
+
+
+def review_portfolio(
+    *,
+    book: dict[str, Any],
+    currency: str | None,
+    strategy: str | None,
+    risk_profile: str,
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[str, Any]:
+    """Price and measure the book: its health, risk and performance against benchmarks; no model is called."""
+    with run_config(_build_config({}, RESULTS_DIR)):
+        return _jsonable_tree(review_book(book, currency=currency, strategy=strategy, risk_profile=risk_profile,
+                                          progress=progress))
+
+
+def holdings_overview(book: dict[str, Any], currency: str | None = None, fresh: bool = False) -> dict[str, Any]:
+    """The book priced in one currency: each position's sector and moves, per account and consolidated.
+
+    ``fresh`` reads prices and rates from Yahoo again rather than from the last minutes' cache.
+    """
+    with run_config(_build_config({}, RESULTS_DIR)):
+        return _jsonable_tree(book_overview(book, currency=currency, fresh=fresh))
+
+
+def _rate_into(base: str) -> Callable[[str], float | None]:
+    def rate(currency: str) -> float | None:
+        if currency == base:
+            return 1.0
+        try:
+            return float(load_current_market_chart(f"{currency}{base}=X", limit=5).candles[-1]["close"])
+        except Exception as exc:  # noqa: BLE001 - without a rate the trade is shown in value only
+            logger.info("No %s%s rate: %s", currency, base, exc)
+            return None
+
+    return rate
+
+
+def advise_portfolio(
+    *,
+    analytics: dict[str, Any],
+    config_overrides: dict[str, Any],
+    analyses: dict[str, dict[str, Any]],
+    screen: dict[str, Any] | None,
+    allow_short: bool,
+    notes: str | None,
+    position_tier: str = "deep",
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[str, Any]:
+    """Review every holding with a model, then plan the whole book: one call per holding and one for the plan."""
+    config = _build_config(config_overrides, RESULTS_DIR)
+    stats = StatsCallbackHandler()
+    llm = _console_tier_client(config, "deep").get_llm()
+    quick = position_tier == "quick" and config.get("quick_think_llm") not in (None, config.get("deep_think_llm"))
+    position_llm = _console_tier_client(config, "quick").get_llm() if quick else llm
+    # A plan's calls are Claude Code or Codex processes on the person's own limits: fewer at once.
+    workers = 2 if tier_provider(config, "deep") in PLAN_PROVIDERS else 3
+    with run_config(config):
+        answer = advise_book(analytics, llm, position_llm=position_llm, analyses=analyses, screen=screen,
+                             allow_short=allow_short, notes=notes, language=config.get("output_language"),
+                             callbacks=[stats], progress=progress, workers=workers,
+                             fx=_rate_into(analytics["currency"]))
+    usage = stats.snapshot()
+    return _jsonable_tree({
+        **answer, "model": config.get("deep_think_llm"), "provider": tier_provider(config, "deep"),
+        "position_model": config.get("quick_think_llm") if quick else config.get("deep_think_llm"),
+        "usage": {key: usage[key] for key in ("llm_calls", "tokens_in", "tokens_out", "api_equivalent_usd")},
+    })
+
+
+def review_markdown(analytics: dict[str, Any], advice: dict[str, Any] | None) -> str:
+    """The review as one Markdown document: the book's numbers, then the advice when there is one."""
+    head = (f"# Portfolio review — {analytics['as_of']}\n\nReported in {analytics['currency']}; risk profile "
+            f"{RISK_PROFILES[analytics['risk_profile']]['label'].lower()}.\n\n## The book's numbers\n\n"
+            f"{review_brief(analytics)}\n")
+    if not advice:
+        return head
+    body = advice.get("markdown") or ""
+    # The advice starts with its own title.
+    body = body.split("\n", 2)[2] if body.startswith("# ") and body.count("\n") >= 2 else body
+    return f"{head}\n{body}"
 
 
 def check_data_sources(ticker: str, as_of: str | None = None) -> dict[str, Any]:

@@ -126,6 +126,47 @@ positions) and a book with positions. Each run stores the exact book it was
 launched with, and that snapshot is part of its checkpoint signature, so editing
 the book later never changes or resumes a past run with different holdings.
 
+### Accounts at a glance and sorting
+
+The tiles at the top of **Holdings** price the saved book in its currency at
+today's exchange rates: **All accounts** (the consolidated book) and one tile per
+account (IBKR, Kraken, Betashares, a bank's cash…), each with its value and share
+of the book, today's move, unrealised P/L against your average prices, and how
+today's holdings did over 1 week, 1 month, 3 months, the year to date and a year.
+Every period ends today, so an account holding shares and a coin is measured over
+the same span. Rows without an account are grouped under *Unassigned*.
+
+**Refresh prices** reads current prices and exchange rates from Yahoo instead of
+the few-minutes cache (Yahoo runs about 15–20 minutes behind an exchange while
+it trades). **Auto** repeats it every 1, 5 or 15 minutes while the tab is open
+(a hidden tab waits, then catches up when shown); the choice is remembered in
+this browser. A failed refresh keeps the last figures and says why.
+
+**How the amounts are worked out.** Every amount in the book's currency is a
+price times the exchange rate *of the same day*: worth now is the latest price at
+the latest rate; worth at the start of a period is each holding's last close on
+that day at that day's rate; *Today* is worth now against each holding's previous
+close at that close's rate. So a currency move counts in Today and in 1W–1Y, as it
+does in your money. Each rate is the daily median of three readings (the direct
+pair, the inverse pair, and the cross through the US dollar), with isolated bad
+ticks dropped; when the sources disagree by more than 1% on the latest day the
+page says so. An account's period return compares the holdings that had a price
+when the period began, so a holding listed since is left out rather than counted
+flat. The price you paid has no date, so cost converts at today's rate:
+unrealised P/L is the price's gain, not the currency's move since you bought.
+**In AUD / Own currency** switches the table's moves (and the sort) between your
+money in the book's currency and each price in its own currency, as its chart
+shows it. A saved row's P/L is the converted figure; a row you are editing shows
+its own P/L only when its average price and its quote share a currency.
+
+**Sort** orders the positions by unrealised P/L %, today's move, 1-week to 1-year
+returns, value, ticker, or groups them by **sector** or **account** with each
+group's value, share of the book, P/L and today's move. A company is grouped by
+its sector, a fund by what it holds (Funds · US shares, Funds · Australian
+shares, Funds · International shares, bonds and cash, gold), a coin as Crypto.
+The choice is remembered in this browser. Rows you have added or changed sort
+last until you save, so a row never jumps while you type.
+
 ## Backtests
 
 Backtests → New backtest takes up to 12 tickers, a first and last date and a
@@ -221,6 +262,89 @@ long-term screen ranks on its price factors alone.
 From a terminal: `tradingagents screen asx_200 --horizon swing --top 20`, with
 `--as-of 2026-07-31` for a past date, `--tickers NVDA,NXT.AX` with the `custom`
 universe, and `--research` for the triage.
+
+## Portfolio review
+
+**Portfolio review** works on the book saved on the Holdings page and answers
+what a portfolio manager asks of it: how healthy it is, how it has done against
+the market, and what to do with every holding. It runs in two steps.
+
+**The numbers** call no model, so they are free and take seconds. Every holding
+is priced on Yahoo and converted into one currency (the book's, or the one you
+name, e.g. AUD) at the day's rate, with cash in every account converted too.
+
+- **Health**, scored 0–100 and graded A–E from six checks: *concentration*
+  (each holding against your limit: a single company or coin, or a fund at three
+  times that), *diversification* (the diversification ratio and the largest
+  group of holdings that move together), *risk against the market* (volatility
+  and worst fall against the blended benchmark), *trend health* (the share of
+  the money above its 200-day average), *broken setups* (holdings below their
+  weekly invalidation or in an avoid setup) and *cash* (against the band that
+  suits your horizon: 10–40% for swing, 5–25% for position, 2–15% for
+  long-term). Everything that cost points is listed, serious first, with the
+  trend of each market you are in and the VIX.
+- **Performance against benchmarks**: the S&P 500, Nasdaq 100, ASX 200, the
+  world (ACWI), Bitcoin, and a **blended benchmark** holding each market's index
+  in your book's own proportions, over 1, 3 and 6 months, the year to date and a
+  year, all in your currency so currency moves count. A chart rebases them to
+  100 over the year. Beside it: volatility, worst fall, beta, return per unit of
+  risk, tracking error and information ratio, down and up capture, the loss one
+  day in twenty exceeds, and the diversification ratio.
+- **Where the money is**: by asset class, market, currency and sector, the
+  largest holdings, how many equal positions the book behaves like, and the
+  **groups that move together** (weekly correlation of 0.7 or more over two
+  years). Six tech names and a Nasdaq fund are one bet, not seven.
+- **Holdings**: weight against its limit, value, unrealised P/L, 3-month and
+  1-year returns against its own benchmark, trend and weekly setup, and each
+  holding's share of the book's risk and beta. Click a row for the detail.
+
+A fund is placed where its money is, from its name: NDQ.AX lists in Sydney but
+holds the Nasdaq 100, so it counts as US exposure and is measured against QQQ;
+VGS is international, AAA is cash. Sydney closes before New York opens, so a
+Sydney close mostly prices the New York session before it: correlations, betas
+and risk shares are measured on weekly returns with Sydney (and other early
+markets) moved back one session.
+
+The trailing returns are **today's holdings carried back** over each window, not
+your own record: the console knows positions, not trades. Your cost-basis P/L is
+the record of what you paid, converted at today's rate.
+
+**Expert advice** is the second step, with the review or afterwards. For each
+holding it gathers the numbers above, the weekly setup, fundamentals and
+consensus, analyst rating changes and the earnings record, what a fund holds or
+how a coin is positioned, two weeks of news with article summaries, and what the
+desk's last full analysis of it said (from the last 45 days). A model reviews
+**each holding on its own**: Add, Hold, Trim or Sell, when (now, at a level, on
+a trigger), a target weight, conviction, whether the thesis is strengthening or
+breaking, a plan with prices, a stop and a take-profit level, catalysts and
+risks. Then a **portfolio manager** call reads every review with the book's
+health, performance, the markets, the week's news and your latest screen's
+shortlist (from the last 14 days), and writes **one plan**: an order for every
+holding in priority order, what the cash and the proceeds should do, the
+book's main risks, what to watch, and where to look for what the book lacks.
+The trade sizes are worked out from the target weights and today's prices, not
+by the model: whole shares, coins to four decimals, and a warning when the plan
+spends more than the cash and the sales raise.
+
+- **Your horizon** and **risk profile** (Conservative, Balanced, Growth,
+  Aggressive) set the limits every check and every adviser works to.
+- **Goals and constraints** go to the advisers in your words ("keep 100K AUD for
+  a house deposit", "no more than a third in US tech").
+- **Careful** reviews each holding with the deep model; **Faster** uses the
+  quick model per holding and the deep model for the plan. A book of N holdings
+  takes N + 1 calls (at most 30 holdings are reviewed one by one). On a Claude or
+  ChatGPT plan two run at a time, otherwise three.
+- Tax lots and purchase dates are not known: where the plan sells a gain, it says
+  to check the holding period first (12 months for the Australian CGT discount).
+
+Each review keeps the book as it was reviewed, so later edits on Holdings leave
+it unchanged; **Markdown** downloads the whole review. **Run a full analysis
+against my book** on any holding opens the analysis form with the book selected.
+
+From a terminal: `tradingagents review --portfolio holdings.json` (a file from
+Holdings → Export), with `--currency AUD`, `--strategy swing|position|long_term`,
+`--risk conservative|balanced|growth|aggressive`, and `--advice` for the model's
+reviews and plan.
 
 ## Where the data comes from
 

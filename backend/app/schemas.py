@@ -812,3 +812,59 @@ class ScreenDetail(ScreenSummary):
     research: dict[str, Any] | None = None
     # ticker -> the latest full analysis of it: its run id, date, status and rating.
     analyses: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class ReviewModel(BaseModel):
+    """The models that advise on a portfolio review, and how hard they think."""
+
+    llm_provider: str
+    deep_think_llm: str
+    quick_think_llm: str | None = None
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    output_language: str = Field(default="English", min_length=2, max_length=40)
+    google_thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
+    openai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] | None = None
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    # Which model reviews each holding: the deep one (careful) or the quick one (faster, cheaper).
+    position_tier: Literal["deep", "quick"] = "deep"
+
+
+class ReviewCreate(BaseModel):
+    # Every amount is reported in this currency; the book's currency when omitted.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    strategy: Literal["swing", "position", "long_term"] | None = "position"
+    risk_profile: Literal["conservative", "balanced", "growth", "aggressive"] = "balanced"
+    allow_short: bool = False
+    # The investor's own goals and constraints, read by the advisers.
+    notes: str | None = Field(default=None, max_length=1200)
+    # Advise on every holding once the book is measured; None measures it only (no model).
+    advice: ReviewModel | None = None
+
+
+class ReviewSummary(BaseModel):
+    id: str
+    params: dict[str, Any]
+    status: str
+    progress: dict[str, Any] | None = None
+    advice_status: str | None = None
+    error_message: str | None = None
+    advice_error: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    as_of: str | None = None
+    currency: str | None = None
+    value: float | None = None
+    score: int | None = None
+    grade: str | None = None
+    return_1y: float | None = None
+    benchmark_1y: float | None = None
+    positions: int | None = None
+    actions: dict[str, int] = Field(default_factory=dict)
+
+
+class ReviewDetail(ReviewSummary):
+    book_snapshot: dict[str, Any]
+    analytics: dict[str, Any] | None = None
+    advice: dict[str, Any] | None = None
+    # ticker -> the latest full analysis of it: its run id, date, status and rating.
+    analyses: dict[str, dict[str, Any]] = Field(default_factory=dict)

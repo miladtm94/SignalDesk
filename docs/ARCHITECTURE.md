@@ -150,6 +150,27 @@ and the triage as JSON). `ScreenService` runs it on a worker thread and the page
 polls; the triage can be asked for with the screen or later. Nothing a screen
 produces feeds a run: **Analyze** only prefills the analysis form.
 
+## Portfolio review
+
+`tradingagents/portfolio_review/` reviews a book. `analytics.py` calls no model:
+it prices the holdings, the benchmarks and the exchange rates in one batched
+Yahoo download (`yahoo/screen.daily_bars`), converts everything into the review
+currency, and measures health, concentration, the groups that move together
+(weekly returns, Sydney-type closes moved back a session), risk, performance
+against benchmarks and a blend of the book's markets, and each holding's trend,
+weekly setup and fundamentals (reusing the screener's `price_factors`,
+`_structure` and `fundamentals`). `advisor.py` builds an evidence pack per
+holding, asks a model for a typed `PositionReview` of each (a few side by side,
+each in a copy of the run's config context), then one `PortfolioPlan` call over
+all of them; `size_orders` turns target weights into units and cash, so no
+arithmetic is asked of the model.
+
+In the console a review is a row in `portfolio_reviews` (parameters, the book
+snapshot, progress, analytics and advice as JSON). `ReviewService` runs both
+steps on worker threads and the page polls; the advice can be asked for with
+the review or later. It reads the desk's latest analysis of each holding and the
+latest screen from their tables and passes them to the adapter as plain dicts.
+
 ## Deployment decision
 
 The console is intentionally local-only, matching the engineering brief. The

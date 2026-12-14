@@ -137,6 +137,14 @@ Verify an item still applies before acting on it; strike it here when fixed.
     and Holdings flags coin holdings filed under a fund's code. Those old BTC
     cells keep the ETF's data: rerun the sweep on `BTC-USD` to use it.
 
+30. **Phone-width sidebar residue (seen 2026-11-27).** At 390 px, after opening and closing the menu, the
+    sidebar's Settings link and a dark sliver of the sidebar show mid-page on every view (Screener,
+    Portfolio review). Pre-dates the review page; the two `@media(max-width:650px)` sidebar rules in
+    `styles.css` (lines ~31 and ~56) fight.
+31. **Portfolio review limits.** Trailing returns are today's holdings carried back (no trade history);
+    fund exposure is read from the fund's name; tax lots are unknown, so the plan only says to check
+    holding periods; at most 30 holdings are reviewed one by one.
+
 ## Ranked ideas
 
 | # | Idea | Why it matters | Sketch |

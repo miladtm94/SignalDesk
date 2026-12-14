@@ -1,4 +1,4 @@
-"""The commands SignalDesk adds to the CLI: ``screen`` and ``sources`` (fork-owned).
+"""The commands SignalDesk adds to the CLI: ``screen``, ``sources`` and ``review`` (fork-owned).
 
 Kept apart from ``main.py`` so an upstream release that reworks its commands
 does not collide with these; ``main.py`` only calls ``register``.
@@ -96,6 +96,69 @@ def sources(
             console.print(f"[dim]Optional: {key['name']} ({', '.join(key['env'])}): {key['unlocks']}. {key['how']}.[/dim]")
 
 
+def review(
+    portfolio: str = typer.Option(..., "--portfolio", help="Holdings JSON (Holdings → Export, or the --portfolio file)"),
+    currency: str = typer.Option(None, "--currency", help="Report every amount in this currency (default: the book's)"),
+    strategy: str = typer.Option("position", "--strategy", help="swing, position or long_term"),
+    risk: str = typer.Option("balanced", "--risk", help="conservative, balanced, growth or aggressive"),
+    advice: bool = typer.Option(False, "--advice", help="Review every holding and plan the book with the deep model "
+                                                       "(one call per holding and one for the plan)"),
+    notes: str = typer.Option(None, "--notes", help="Your goals and constraints, for the advisers"),
+):
+    """Measure a book's health and performance against benchmarks, and optionally advise on every holding."""
+    import json
+    from pathlib import Path
+
+    from tradingagents.portfolio_review import advise_book, review_book
+
+    try:
+        book = json.loads(Path(portfolio).expanduser().read_text())
+        result = review_book(book, currency=currency, strategy=strategy, risk_profile=risk,
+                             progress=lambda stage, done, total: console.print(f"[dim]{stage}…[/dim]") if not done else None)
+    except Exception as exc:  # an unreadable file, an empty book or a vendor outage
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from None
+    base, totals, health = result["currency"], result["totals"], result["health"]
+    console.print(f"\n[bold]Book as of {result['as_of']}[/bold]: {totals['value']:,.0f} {base} "
+                  f"({totals['invested']:,.0f} invested, {totals['cash_pct']:.1f}% cash); unrealised "
+                  f"{(totals.get('pnl') or 0):+,.0f} {base}. Health [bold]{health['grade']} ({health['score']}/100)[/bold]")
+    for flag in health["flags"]:
+        style = {"high": "red", "medium": "yellow"}.get(flag["severity"], "dim")
+        console.print(f"[{style}]• {flag['text']}[/{style}]")
+    table = Table(title=f"Performance in {base}")
+    for column in ("Window", "Your holdings", "Blended", *(b["label"] for b in result["performance"]["benchmarks"])):
+        table.add_column(column, justify="right")
+    for window in result["performance"]["windows"]:
+        table.add_row(window["key"], _percent(window["portfolio"], 1), _percent(window["blended"], 1),
+                      *(_percent(window["benchmarks"].get(b["symbol"]), 1) for b in result["performance"]["benchmarks"]))
+    console.print(table)
+    holdings = Table(title="Holdings")
+    for column in ("Ticker", "Weight", f"Value {base}", "P/L", "3m", "1y", "Setup", "Risk share"):
+        holdings.add_column(column, justify="left" if column in ("Ticker", "Setup") else "right")
+    for h in result["holdings"]:
+        holdings.add_row(h["ticker"], f"{h['weight']:.1f}%" + (" [red]>limit[/red]" if h["over_limit"] else ""),
+                         f"{h['value_base']:,.0f}", _percent(h["pnl_pct"]), _percent(h["returns"]["3M"]),
+                         _percent(h["returns"]["1Y"]), (h["structure"] or {}).get("label", "—"),
+                         "—" if h["risk_share"] is None else f"{h['risk_share']:.0f}%")
+    console.print(holdings)
+    for note in result["notes"]:
+        console.print(f"[dim]{note}[/dim]")
+    if advice:
+        from tradingagents.dataflows.config import run_config
+        from tradingagents.llm_clients import create_tier_client
+
+        try:
+            llm = create_tier_client(DEFAULT_CONFIG, "deep").get_llm()
+            with run_config(DEFAULT_CONFIG):
+                answer = advise_book(result, llm, notes=notes, language=DEFAULT_CONFIG.get("output_language"),
+                                     progress=lambda stage, done, total: console.print(f"[dim]{stage}…[/dim]"))
+        except Exception as exc:  # a missing key or a provider error
+            console.print(f"[red]Advice failed: {exc}[/red]")
+            raise typer.Exit(code=1) from None
+        console.print("\n" + answer["markdown"])
+
+
 def register(app: typer.Typer) -> None:
     app.command()(screen)
     app.command()(sources)
+    app.command()(review)

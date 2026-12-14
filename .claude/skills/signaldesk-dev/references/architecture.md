@@ -297,6 +297,54 @@ missing indexes.
   `DataSources.tsx` (`DataSourcesCard` in Settings, `DataCheckForm` under the
   ticker on the analysis form). `LaunchIntent.assetType` carries crypto.
 
+## 6d. Portfolio review (2026-11-27)
+
+- `tradingagents/portfolio_review/analytics.py`: `review_book(book, currency, strategy, risk_profile, progress)`
+  — no model. One `yahoo_screen.daily_bars` call for holdings + `BENCHMARKS` (SPY, QQQ, STW.AX, ACWI,
+  BTC-USD) + FX pairs both ways (`_Fx`, minor units GBp/ZAc/ILA) + ^VIX; `yahoo_screen.profiles` for
+  kind/sector/fundamentals. `exposure()` places a fund by its name (NDQ.AX → us/QQQ, VGS → other/ACWI,
+  AAA → bonds), whole-word matching via `_has`. Calendar = listed holdings' trading days (365/yr for a
+  crypto-only book). Co-movement (clusters ≥0.7, risk shares, betas, tracking error, capture) uses
+  weekly returns over 2 years with early-closing markets (`_EARLY_CLOSE`: .AX, .T, .HK…) moved back one
+  session (`_aligned`): daily NDQ.AX↔QQQ correlation was 0.75, aligned weekly 0.91. Windows 1M/3M/6M/
+  YTD/1Y for the book (today's holdings carried back), each benchmark and a blend by exposure.
+  `health()` → score/grade from six components (`HEALTH_WEIGHTS`) + flags. `RISK_PROFILES` limits:
+  single name 8/12/18/25%, funds ×3, cluster 35/50/60/75%; `CASH_BANDS` per strategy.
+- `advisor.py`: `evidence_pack` (numbers, weekly setup, fundamentals, `street.get_analyst_coverage`,
+  `google_news` news + `article_summaries`, fund/crypto profile via `screener.research._extra`, the
+  desk's last analysis) → `PositionReview` per holding (ThreadPool, `copy_context().run` per task so
+  `run_config` reaches the data layer) → `PortfolioPlan` (orders, cash plan, opportunities from the
+  latest screen) → `size_orders` (units from target weights, whole shares, coins 4 dp, funding warnings).
+  Trim to 0% becomes Sell. Free-text fallback keeps `markdown`.
+- Console: `PortfolioReview` table (`params`, `book_snapshot`, `progress`, `analytics`, `advice`,
+  `advice_status`), `services/reviews.py` (`ReviewService`, `desk_analyses(tickers, days=45)`,
+  `latest_screen(days=14)`), `api/reviews.py` (`GET /catalog`, `POST ""`, `GET ""`, `GET /{id}`,
+  `GET /{id}/report.md`, `POST /{id}/advice`, `DELETE /{id}`). Adapter: `review_catalog`,
+  `review_portfolio`, `advise_portfolio` (deep tier for the plan; quick tier per holding when
+  `position_tier="quick"`; 2 workers on plan providers, else 3), `review_markdown`.
+- Frontend: `Review.tsx` (`ReviewsView` launch + history, `ReviewView` with `HealthCard`,
+  `AdvicePanel`/`PlanBody`, `PerformanceCard` + lightweight-charts `PerformanceChart`, `AllocationCard`,
+  holdings table with `HoldingDetail`). Nav "Portfolio review"; Holdings has a "Review my portfolio"
+  button. CLI: `tradingagents review --portfolio FILE [--currency --strategy --risk --advice --notes]`.
+- Holdings overview: `analytics.book_overview(book, currency)` (one row per position *and account*,
+  `sector_of` labels, `_dated_return` windows 1W/1M/3M/YTD/1Y ending **today** on calendar dates — session
+  counts on a merged US+ASX+crypto calendar gave identical YTD/1Y and mismatched account vs row windows),
+  per-account and consolidated `_summary`. Adapter `holdings_overview`, `GET /api/portfolio/overview`.
+  Frontend `HoldingsOverview.tsx` (`AccountTiles`, `SortControl` saved in localStorage
+  `signaldesk.holdings.sort`, `sortRows` with sector/account `GroupRow`s; unsaved rows sort last).
+- FX and period maths (audited 2026-11-27): `_Fx` rate = daily median of direct, inverse and USD-cross
+  readings after a spike filter (`FX_SPIKE` 8%), disagreement >1% on the latest day → `fx.notes`; `fx.on(ccy,
+  day)`, `fx.latest_dates`. Periods are calendar windows ending today (`WINDOWS`/`OVERVIEW_WINDOWS`, `_cut`,
+  `_start`, `_dated_return`); volatility annualised by `_per_year(calendar)` (~259 on US+ASX). The review's
+  calendar is extended to the latest FX day so values use today's rate. Overview: worth now = last price ×
+  `fx.now`, period start = last close ≤ cut × `fx.on(cut)`, Today = now − previous close × `fx.on(prev day)`;
+  account returns like-for-like (`_summary`). Overview and review agree to the cent on value and every
+  window (checked on the sample book). `daily_bars(..., fresh=True)` skips the 20-min cache;
+  `GET /api/portfolio/overview?fresh=true`. Holdings: `PriceRefresh` (auto 1/5/15 min, localStorage
+  `signaldesk.holdings.refresh`, pauses on a hidden tab), `BasisToggle` (`signaldesk.holdings.basis`).
+- Live check 2026-11-27 (sample 9-holding AUD book, Gemini free tier, Faster tier): numbers in ~10 s;
+  advice 10 calls, ~31K tokens in, ~4 min (the plan call ~3.5 min on gemini-3.8-flash).
+
 ## 7. Frontend (`frontend/src`)
 
 - `App.tsx` — shell + navigation (`View` union), `Dashboard`, `NewAnalysis`,

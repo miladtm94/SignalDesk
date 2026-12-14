@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 
-from ...adapters.tradingagents_adapter import portfolio_context
+from ...adapters.tradingagents_adapter import holdings_overview, portfolio_context
 from ..schemas import IbkrBookOut, PortfolioOut, PortfolioPreview, PortfolioQuote, PortfolioWrite
 from ..services.ibkr_flex import IbkrFlexError, import_book
 from ..services.portfolio import clear_book, load_book, quotes, save_book, used_by_default
@@ -60,3 +60,18 @@ def preview(ticker: str = Query(min_length=1, max_length=32)) -> dict:
 def get_quotes() -> list[dict]:
     book, _ = load_book()
     return quotes(book) if book else []
+
+
+@router.get("/overview")
+def get_overview(currency: str | None = Query(default=None, pattern=r"^[A-Z]{3}$"), fresh: bool = False) -> dict:
+    """The saved book priced in one currency: per position, per account and consolidated.
+
+    ``fresh=true`` (the Refresh button, and auto-refresh) reads current prices instead of the cache.
+    """
+    book, _ = load_book()
+    if book is None:
+        raise HTTPException(status_code=404, detail="No holdings are saved yet.")
+    try:
+        return holdings_overview(book, currency, fresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

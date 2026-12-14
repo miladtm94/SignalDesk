@@ -3,7 +3,7 @@ import {
   Activity, AlertCircle, ArrowLeft, ArrowRight, BarChart3, BookOpen, Bot,
   Check, CheckCircle2, ChevronDown, ChartLine, CircleDollarSign, CircleStop, Download, FileText,
   FlaskConical, History, KeyRound, Menu, MessageSquarePlus, Play, Radar, RefreshCw,
-  Search, Settings, ShieldCheck, Sparkles, Star, Terminal, Trash2, Wallet, X,
+  Search, Settings, ShieldCheck, Sparkles, Star, Stethoscope, Terminal, Trash2, Wallet, X,
 } from "lucide-react";
 import { api, DataOutcome, Preferences, ProviderResponse, RunDetail, RunPayload, RunSection, RunSummary, SecretMask, Strategy, Subscription, streamUrl, Usage } from "./api";
 import { BacktestsView, BacktestView, NewBacktest } from "./Backtests";
@@ -11,6 +11,7 @@ import { DataCheckForm, DataSourcesCard } from "./DataSources";
 import { ScreenerView, ScreenView } from "./Screener";
 import { BookCard, HoldingsView, PortfolioPicker } from "./Holdings";
 import { Report } from "./Report";
+import { ReviewsView, ReviewView } from "./Review";
 import { StrategyChart } from "./StrategyChart";
 import { SymbolField, SymbolStatus } from "./SymbolField";
 import { MiniGauge, rememberedStrategy, rememberStrategy, SignalPanel, strategyName, StrategyPicker } from "./Signal";
@@ -21,7 +22,7 @@ import {
   Metric, OfflineNotice, PageHeader, providerName, ratingTone, reasoningValue, selectableModels, sharedReasoningLevels, Status, Stepper, withReasoning,
 } from "./shared";
 
-type View = "dashboard" | "new" | "run" | "compare" | "settings" | "backtests" | "new-backtest" | "backtest" | "holdings" | "screener" | "screen";
+type View = "dashboard" | "new" | "run" | "compare" | "settings" | "backtests" | "new-backtest" | "backtest" | "holdings" | "screener" | "screen" | "reviews" | "review";
 // What to prefill when another view opens the analysis form.
 type LaunchIntent = { ticker: string; usePortfolio: boolean; assetType?: "stock" | "crypto"; strategy?: Strategy } | null;
 const sectionMeta: Record<string, { label: string; group: string; tone: string; icon: string }> = {
@@ -53,6 +54,7 @@ export default function App() {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [activeBacktestId, setActiveBacktestId] = useState<string | null>(null);
   const [activeScreenId, setActiveScreenId] = useState<string | null>(null);
+  const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [intent, setIntent] = useState<LaunchIntent>(null);
@@ -61,6 +63,7 @@ export default function App() {
   const openBacktest = (id: string) => { setActiveBacktestId(id); navigate("backtest"); };
   const analyzeWithBook = (ticker: string) => { setIntent({ ticker, usePortfolio: true }); navigate("new"); };
   const openScreen = (id: string) => { setActiveScreenId(id); navigate("screen"); };
+  const openReview = (id: string) => { setActiveReviewId(id); navigate("review"); };
   // A screen's candidate goes to the analysis form with its ticker, asset type and the screen's horizon set.
   const analyzeCandidate = (ticker: string, kind: string, strategy?: Strategy) => { setIntent({ ticker, usePortfolio: false, assetType: kind === "crypto" ? "crypto" : "stock", strategy }); navigate("new"); };
 
@@ -73,6 +76,7 @@ export default function App() {
         <button className={["screener", "screen"].includes(view) ? "active" : ""} onClick={() => navigate("screener")}><Radar size={18} /> Screener</button>
         <button className={["backtests", "new-backtest", "backtest"].includes(view) ? "active" : ""} onClick={() => navigate("backtests")}><ChartLine size={18} /> Backtests</button>
         <button className={view === "holdings" ? "active" : ""} onClick={() => navigate("holdings")}><Wallet size={18} /> Holdings</button>
+        <button className={["reviews", "review"].includes(view) ? "active" : ""} onClick={() => navigate("reviews")}><Stethoscope size={18} /> Portfolio review</button>
         <button className={view === "run" ? "active" : ""} onClick={() => activeRunId ? navigate("run") : navigate("dashboard")}><History size={18} /> Run detail</button>
         <button className={view === "compare" ? "active" : ""} onClick={() => navigate("compare")}><BookOpen size={18} /> Compare notes</button>
       </nav>
@@ -88,7 +92,9 @@ export default function App() {
       {view === "backtests" && <BacktestsView onNew={() => navigate("new-backtest")} onOpen={openBacktest} />}
       {view === "new-backtest" && <NewBacktest onLaunched={openBacktest} onSettings={() => navigate("settings")} onHoldings={() => navigate("holdings")} />}
       {view === "backtest" && activeBacktestId && <BacktestView backtestId={activeBacktestId} onBack={() => navigate("backtests")} onOpenRun={openRun} />}
-      {view === "holdings" && <HoldingsView onAnalyze={analyzeWithBook} />}
+      {view === "holdings" && <HoldingsView onAnalyze={analyzeWithBook} onReview={() => navigate("reviews")} />}
+      {view === "reviews" && <ReviewsView onOpen={openReview} onSettings={() => navigate("settings")} onHoldings={() => navigate("holdings")} />}
+      {view === "review" && activeReviewId && <ReviewView reviewId={activeReviewId} onBack={() => navigate("reviews")} onAnalyze={analyzeWithBook} onOpenRun={openRun} onSettings={() => navigate("settings")} onScreener={() => navigate("screener")} />}
       {view === "run" && activeRunId && <LiveRun runId={activeRunId} onBack={() => navigate("dashboard")} onOpenBacktest={openBacktest} />}
       {view === "run" && !activeRunId && <EmptyState title="Choose a run from history" copy="Open a past run to read its complete research trail." action="Browse history" onAction={() => navigate("dashboard")} />}
       {view === "compare" && <CompareRuns ids={compareIds} onOpen={openRun} onBack={() => navigate("dashboard")} />}

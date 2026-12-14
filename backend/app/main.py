@@ -8,7 +8,17 @@ from fastapi.middleware.cors import CORSMiddleware
 # Import settings first: it redirects every upstream on-disk path before the
 # TradingAgents adapter is imported by the routers below.
 from . import settings as settings  # noqa: F401
-from .api import backtests, config, portfolio, runs, screens, symbols, track_record, watchlist
+from .api import (
+    backtests,
+    config,
+    portfolio,
+    reviews,
+    runs,
+    screens,
+    symbols,
+    track_record,
+    watchlist,
+)
 from .database import init_database
 from .services.orchestrator import orchestrator
 from .services.secrets import secret_store
@@ -21,6 +31,7 @@ async def lifespan(_app: FastAPI):
     orchestrator.recover_interrupted_runs()
     backtests.backtests.recover_interrupted()
     screens.screens.recover_interrupted()
+    reviews.reviews.recover_interrupted()
     yield
 
 
@@ -41,6 +52,7 @@ app.include_router(runs.router)
 app.include_router(backtests.router)
 app.include_router(screens.router)
 app.include_router(portfolio.router)
+app.include_router(reviews.router)
 app.include_router(config.router)
 app.include_router(watchlist.router)
 app.include_router(track_record.router)

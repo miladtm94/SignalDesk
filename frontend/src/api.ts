@@ -383,6 +383,22 @@ export type CashBalance = { account: string | null; amount: number; currency: st
 export type Portfolio = { cash: number | null; currency: string | null; positions: Position[]; cash_balances?: CashBalance[]; use_by_default?: boolean };
 export type SavedPortfolio = Portfolio & { configured: boolean; use_by_default: boolean; updated_at: string | null };
 export type PortfolioPreview = { ticker: string; held: Position | null; context: string };
+export type OverviewWindow = "1W" | "1M" | "3M" | "YTD" | "1Y";
+/** Value, P/L, today's move and trailing returns of a set of holdings and their cash, in the overview's currency. */
+export type OverviewSummary = {
+  value: number; invested: number; cash: number; weight: number | null; positions: number; priced: number;
+  cost: number | null; pnl: number | null; pnl_pct: number | null; day_change: number; day_change_pct: number | null;
+  returns: Partial<Record<OverviewWindow, number | null>>;
+};
+export type OverviewPosition = {
+  ticker: string; symbol: string; account: string; quantity: number; name: string; kind: string; sector: string; industry: string | null;
+  exposure: string; currency: string | null; average_price: number | null; price: number | null; price_date?: string; rate?: number | null;
+  value_base: number | null; cost_base: number | null; pnl_base: number | null; pnl_pct: number | null; weight: number | null;
+  day_change_pct: number | null; day_change_base: number | null; returns: Partial<Record<OverviewWindow, number | null>>; error: string | null;
+  // The same moves in the overview's currency: price and exchange rate of each day, so a currency move counts.
+  day_change_pct_base: number | null; returns_base: Partial<Record<OverviewWindow, number | null>>;
+};
+export type HoldingsOverview = { currency: string; as_of: string | null; priced_at: string; rates: Record<string, number | null>; notes: string[]; consolidated: OverviewSummary; accounts: (OverviewSummary & { account: string })[]; positions: OverviewPosition[] };
 export type SymbolSuggestion = { symbol: string; name: string; last_close: number | null; currency: string | null; likely: boolean; reason: string };
 export type Quote = { ticker: string; last_close: number | null; as_of: string | null; error: string | null; name?: string | null; kind?: string | null; kind_label?: string | null; currency?: string | null; suggestion?: SymbolSuggestion | null };
 /** One instrument a search or a check found: what it is and where it lists. */
@@ -495,6 +511,69 @@ export type ScreenAnalysis = { run_id: string; trade_date: string; status: strin
 export type ScreenDetail = ScreenSummary & { result: ScreenResult | null; research: ScreenResearch | null; analyses: Record<string, ScreenAnalysis> };
 export type ScreenPayload = { universe: string; horizon: string; tickers: string[]; top: number; as_of: string | null; research: ResearchModel | null };
 
+// --- portfolio reviews: the saved book measured against benchmarks, then advice on every holding ---
+export type ReviewRiskProfile = { id: "conservative" | "balanced" | "growth" | "aggressive"; label: string; description: string; max_position: number; max_cluster: number; max_vol_ratio: number };
+export type ReviewBenchmark = { symbol: string; label: string; currency: string; note: string };
+export type ReviewCatalog = { risk_profiles: ReviewRiskProfile[]; strategies: { id: Strategy; label: string; holding: string }[]; benchmarks: ReviewBenchmark[]; book_currency: string | null; positions: number };
+export type ReviewWindow = "1M" | "3M" | "6M" | "YTD" | "1Y";
+export type ReviewHolding = {
+  ticker: string; symbol: string; kind: "stock" | "etf" | "fund" | "crypto"; market: string; name: string; sector: string | null; industry: string | null;
+  currency: string; accounts: string[]; quantity: number; price: number; price_date: string; rate: number | null;
+  average_price: number | null; cost_currency: string | null; value: number; value_base: number; weight: number; weight_invested: number;
+  cost_base: number | null; pnl_base: number | null; pnl_pct: number | null; returns: Record<ReviewWindow, number | null>;
+  relative: Record<"3M" | "1Y", number | null>; benchmark: string | null; beta: number | null; correlation: number | null; risk_share: number | null;
+  volatility: number | null; drawdown: number | null; atr_pct: number | null; pct_from_high: number | null; pct_vs_50: number | null;
+  above_200: boolean | null; checks_passed: number | null; checks_total: number | null; structure: ScreenStructure | null;
+  fundamentals: Record<string, number | null>; next_earnings: string | null; flags: string[]; cluster: number | null;
+  limit: number; over_limit: boolean; below_invalidation: boolean; dividend_yield: number | null; expense_ratio: number | null;
+};
+export type ReviewBreakdown = { key: string; label: string; value: number; pct: number | null };
+export type ReviewFlag = { severity: "high" | "medium" | "info"; text: string; tickers: string[] };
+export type ReviewAnalytics = {
+  as_of: string; generated: string; currency: string; strategy: Strategy | null; risk_profile: ReviewRiskProfile["id"];
+  limits: { label: string; max_position: number; max_cluster: number; max_vol_ratio: number; fund_multiple: number; cash_band: [number, number] };
+  totals: { value: number; invested: number; gross: number; cash: number; cash_pct: number; day_change: number | null; day_change_pct: number | null; positions: number; priced: number; cost: number | null; pnl: number | null; pnl_pct?: number | null };
+  holdings: ReviewHolding[]; unpriced: { ticker: string; error: string }[];
+  allocation: Record<"kind" | "market" | "currency" | "sector", ReviewBreakdown[]>;
+  concentration: { top_holding: string; top_weight: number; top5_weight: number; largest_single_name: string | null; largest_single_weight: number | null; hhi: number | null; effective_positions: number | null; largest_cluster_weight: number };
+  clusters: { members: string[]; weight: number; correlation: number | null }[];
+  correlation: { average: number | null; pairs: { a: string; b: string; correlation: number }[] };
+  risk: Partial<Record<"volatility" | "drawdown" | "return_1y" | "beta" | "correlation" | "benchmark_volatility" | "benchmark_drawdown" | "benchmark_return_1y" | "tracking_error" | "excess_1y" | "information_ratio" | "down_capture" | "up_capture" | "beta_spy" | "return_per_risk" | "var_95_day" | "var_95_day_pct" | "diversification_ratio", number | null>>;
+  regime: { market: string; benchmark: string; label: string; state: "uptrend" | "downtrend" | "mixed"; text: string; ret_3m: number | null; from_high: number | null }[];
+  volatility_index: { level: number | null; percentile: number | null } | null;
+  performance: { windows: { key: ReviewWindow; portfolio: number | null; blended: number | null; benchmarks: Record<string, number | null> }[]; blend: { market: string; label: string; benchmark: string; weight: number }[]; chart: { dates: string[]; series: Record<string, (number | null)[] | null> }; benchmarks: ReviewBenchmark[] };
+  health: { score: number; grade: "A" | "B" | "C" | "D" | "E"; components: { key: string; label: string; weight: number; score: number; detail: string }[]; flags: ReviewFlag[] };
+  notes: string[];
+};
+export type PositionAction = "Add" | "Hold" | "Trim" | "Sell";
+export type PositionAdvice = {
+  ticker: string; action: PositionAction | null; markdown: string; timing?: "Now" | "At a level" | "On a trigger" | "No trade"; conviction?: number;
+  thesis_status?: "Strengthening" | "Intact" | "Weakening" | "Broken"; target_weight?: number; assessment?: string; plan?: string;
+  stop?: number | null; take_profit?: number | null; catalysts?: string; risks?: string;
+};
+export type ReviewOrder = {
+  ticker: string; action: "Buy" | PositionAction; target_weight: number; priority: number; timing: string; reason: string; held: boolean;
+  current_weight: number; trade_value: number | null; trade_units: number | null; price: number | null; currency: string | null; name: string | null;
+};
+export type ReviewOpportunity = { idea: string; ticker: string | null; why: string; size: string; next_step: string };
+export type ReviewAdvice = {
+  positions: PositionAdvice[]; markdown: string; plan_text: string | null; reviewed: number; skipped: string[]; errors: string[];
+  plan: { summary: string; health: string; performance: string; risks: string; orders: unknown[]; cash_plan: string; opportunities: ReviewOpportunity[]; watch: string } | null;
+  sizing: { orders: ReviewOrder[]; cash_after: number; cash_after_pct: number | null; turnover: number; warnings: string[] } | null;
+  model?: string; position_model?: string; provider?: string; completed_at?: string; usage?: { llm_calls: number; tokens_in: number; tokens_out: number; api_equivalent_usd: number };
+};
+export type ReviewModelPayload = { llm_provider: string; deep_think_llm: string; quick_think_llm?: string | null; output_language?: string; google_thinking_level?: string | null; openai_reasoning_effort?: string | null; anthropic_effort?: string | null; position_tier: "deep" | "quick" };
+export type ReviewPayload = { currency: string | null; strategy: Strategy | null; risk_profile: ReviewRiskProfile["id"]; allow_short: boolean; notes: string | null; advice: ReviewModelPayload | null };
+export type ReviewStatus = "queued" | "running" | "completed" | "failed";
+export type ReviewSummary = {
+  id: string; params: Partial<ReviewPayload>; status: ReviewStatus; progress: { stage: string; done: number; total: number } | null;
+  advice_status: ReviewStatus | null; error_message: string | null; advice_error: string | null; created_at: string; completed_at: string | null;
+  as_of: string | null; currency: string | null; value: number | null; score: number | null; grade: string | null; return_1y: number | null; benchmark_1y: number | null;
+  positions: number | null; actions: Record<string, number>;
+};
+export type ReviewAnalysis = { run_id: string; trade_date: string; rating: string | null; action_now: string | null; signal: number | null; zone: string | null; conviction: string | null; move: string | null; strategy: string | null };
+export type ReviewDetail = ReviewSummary & { book_snapshot: Portfolio; analytics: ReviewAnalytics | null; advice: ReviewAdvice | null; analyses: Record<string, ReviewAnalysis> };
+
 // --- data sources: what each one answered for a ticker, and the optional keys ---
 export type DataSourceStatus = "ok" | "empty" | "withheld" | "unavailable" | "error" | "not_configured" | "not_applicable";
 export type DataSourceRow = { id: string; group: string; label: string; status: DataSourceStatus; seconds: number; chars: number; detail: string };
@@ -549,6 +628,7 @@ export const api = {
   clearPortfolio: () => request<void>("/api/portfolio", { method: "DELETE" }),
   portfolioPreview: (ticker: string) => request<PortfolioPreview>(`/api/portfolio/preview?ticker=${encodeURIComponent(ticker)}`),
   portfolioQuotes: () => request<Quote[]>("/api/portfolio/quotes"),
+  portfolioOverview: (fresh = false) => request<HoldingsOverview>(`/api/portfolio/overview${fresh ? "?fresh=true" : ""}`),
   importIbkr: () => request<IbkrBook>("/api/portfolio/ibkr", { method: "POST" }),
   backtests: () => request<BacktestSummary[]>("/api/backtests"),
   backtest: (id: string) => request<BacktestDetail>(`/api/backtests/${id}`),
@@ -564,6 +644,12 @@ export const api = {
   createScreen: (payload: ScreenPayload) => request<{ screen_id: string; status: string }>("/api/screens", { method: "POST", body: JSON.stringify(payload) }),
   researchScreen: (id: string, model: ResearchModel) => request<{ screen_id: string }>(`/api/screens/${id}/research`, { method: "POST", body: JSON.stringify(model) }),
   deleteScreen: (id: string) => request<void>(`/api/screens/${id}`, { method: "DELETE" }),
+  reviewCatalog: () => request<ReviewCatalog>("/api/reviews/catalog"),
+  reviews: () => request<ReviewSummary[]>("/api/reviews"),
+  review: (id: string) => request<ReviewDetail>(`/api/reviews/${id}`),
+  createReview: (payload: ReviewPayload) => request<{ review_id: string; status: string }>("/api/reviews", { method: "POST", body: JSON.stringify(payload) }),
+  adviseReview: (id: string, model: ReviewModelPayload) => request<{ review_id: string }>(`/api/reviews/${id}/advice`, { method: "POST", body: JSON.stringify(model) }),
+  deleteReview: (id: string) => request<void>(`/api/reviews/${id}`, { method: "DELETE" }),
   dataSources: () => request<{ keys: DataKey[] }>("/api/config/data-sources"),
   checkData: (ticker: string, asOf?: string) => request<DataCheck>(`/api/config/data-sources/check?ticker=${encodeURIComponent(ticker)}${asOf ? `&as_of=${asOf}` : ""}`),
   watchlist: () => request<WatchlistItem[]>("/api/watchlist"),
